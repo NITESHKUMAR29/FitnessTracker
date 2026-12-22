@@ -1,0 +1,141 @@
+{
+  "templates": [
+    {
+      "templateId": "push_pull_legs",
+      "name": "Push Pull Legs",
+      "summary": "3 days in rotation. Run it 3 or 6 times a week.",
+      "splitType": "push_pull_legs",
+      "schedule": "rotation",
+      "days": [
+        {"name": "Push", "slots": [
+          {"exerciseId": "barbell_bench_press", "alternatives": ["dumbbell_bench_press", "machine_chest_press"], "targetSets": 3, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "overhead_press", "alternatives": ["dumbbell_shoulder_press", "machine_shoulder_press"], "targetSets": 3, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "incline_dumbbell_bench_press", "alternatives": ["incline_barbell_bench_press"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "lateral_raise", "alternatives": ["cable_lateral_raise"], "targetSets": 3, "repRange": {"min": 12, "max": 15}},
+          {"exerciseId": "triceps_pushdown", "targetSets": 3, "repRange": {"min": 10, "max": 15}, "superset": "a"},
+          {"exerciseId": "overhead_triceps_extension", "targetSets": 3, "repRange": {"min": 10, "max": 15}, "superset": "a"}
+        ]},
+        {"name": "Pull", "slots": [
+          {"exerciseId": "pull_up", "alternatives": ["lat_pulldown", "assisted_pull_up"], "targetSets": 3, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "barbell_row", "alternatives": ["chest_supported_row", "t_bar_row"], "targetSets": 3, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "seated_cable_row", "alternatives": ["machine_row"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "face_pull", "alternatives": ["reverse_fly"], "targetSets": 3, "repRange": {"min": 12, "max": 15}},
+          {"exerciseId": "dumbbell_bicep_curl", "alternatives": ["barbell_curl", "cable_curl"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "hammer_curl", "targetSets": 2, "repRange": {"min": 10, "max": 12}}
+        ]},
+        {"name": "Legs", "slots": [
+          {"exerciseId": "barbell_back_squat", "alternatives": ["hack_squat", "goblet_squat"], "targetSets": 3, "repRange": {"min": 5, "max": 8}, "restSeconds": 180},
+          {"exerciseId": "romanian_deadlift", "alternatives": ["dumbbell_romanian_deadlift"], "targetSets": 3, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "leg_press", "targetSets": 3, "repRange": {"min": 10, "max": 12}},
+          {"exerciseId": "lying_leg_curl", "alternatives": ["seated_leg_curl"], "targetSets": 3, "repRange": {"min": 10, "max": 12}},
+          {"exerciseId": "standing_calf_raise", "alternatives": ["seated_calf_raise"], "targetSets": 3, "repRange": {"min": 10, "max": 15}},
+          {"exerciseId": "hanging_knee_raise", "alternatives": ["cable_crunch"], "targetSets": 3, "repRange": {"min": 10, "max": 15}}
+        ]}
+      ]
+    },
+    {
+      "templateId": "upper_lower",
+      "name": "Upper / Lower",
+      "summary": "4 days in rotation, usually Mon, Tue, Thu, Fri.",
+      "splitType": "upper_lower",
+      "schedule": "rotation",
+      "days": [
+        {"name": "Upper A", "slots": [
+          {"exerciseId": "barbell_bench_press", "alternatives": ["dumbbell_bench_press"], "targetSets": 3, "repRange": {"min": 5, "max": 8}, "restSeconds": 180},
+          {"exerciseId": "barbell_row", "alternatives": ["chest_supported_row"], "targetSets": 3, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "overhead_press", "alternatives": ["dumbbell_shoulder_press"], "targetSets": 3, "repRange": {"min": 6, "max": 10}},
+          {"exerciseId": "lat_pulldown", "alternatives": ["pull_up"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "dumbbell_bicep_curl", "targetSets": 2, "repRange": {"min": 10, "max": 12}, "superset": "a"},
+          {"exerciseId": "triceps_pushdown", "targetSets": 2, "repRange": {"min": 10, "max": 12}, "superset": "a"}
+        ]},
+        {"name": "Lower A", "slots": [
+          {"exerciseId": "barbell_back_squat", "alternatives": ["hack_squat"], "targetSets": 3, "repRange": {"min": 5, "max": 8}, "restSeconds": 180},
+          {"exerciseId": "romanian_deadlift", "targetSets": 3, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "walking_lunge", "alternatives": ["bulgarian_split_squat"], "targetSets": 2, "repRange": {"min": 10, "max": 12}},
+          {"exerciseId": "lying_leg_curl", "targetSets": 3, "repRange": {"min": 10, "max": 12}},
+          {"exerciseId": "standing_calf_raise", "targetSets": 3, "repRange": {"min": 10, "max": 15}},
+          {"exerciseId": "plank", "targetSets": 3, "targetDurationSeconds": 45, "restSeconds": 60}
+        ]},
+        {"name": "Upper B", "slots": [
+          {"exerciseId": "incline_dumbbell_bench_press", "alternatives": ["incline_barbell_bench_press"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "pull_up", "alternatives": ["lat_pulldown", "assisted_pull_up"], "targetSets": 3, "repRange": {"min": 6, "max": 10}},
+          {"exerciseId": "dumbbell_shoulder_press", "alternatives": ["machine_shoulder_press"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "seated_cable_row", "alternatives": ["one_arm_dumbbell_row"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "lateral_raise", "targetSets": 3, "repRange": {"min": 12, "max": 15}, "superset": "a"},
+          {"exerciseId": "face_pull", "targetSets": 3, "repRange": {"min": 12, "max": 15}, "superset": "a"}
+        ]},
+        {"name": "Lower B", "slots": [
+          {"exerciseId": "conventional_deadlift", "alternatives": ["trap_bar_deadlift"], "targetSets": 3, "repRange": {"min": 3, "max": 6}, "restSeconds": 180},
+          {"exerciseId": "leg_press", "alternatives": ["hack_squat"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "bulgarian_split_squat", "alternatives": ["split_squat"], "targetSets": 2, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "leg_extension", "targetSets": 3, "repRange": {"min": 12, "max": 15}},
+          {"exerciseId": "hip_thrust", "alternatives": ["glute_bridge"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "hanging_knee_raise", "targetSets": 3, "repRange": {"min": 10, "max": 15}}
+        ]}
+      ]
+    },
+    {
+      "templateId": "full_body",
+      "name": "Full Body",
+      "summary": "2 alternating days, 3 times a week.",
+      "splitType": "full_body",
+      "schedule": "rotation",
+      "days": [
+        {"name": "Full Body A", "slots": [
+          {"exerciseId": "barbell_back_squat", "alternatives": ["goblet_squat", "leg_press"], "targetSets": 3, "repRange": {"min": 5, "max": 8}, "restSeconds": 180},
+          {"exerciseId": "barbell_bench_press", "alternatives": ["dumbbell_bench_press", "push_up"], "targetSets": 3, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "one_arm_dumbbell_row", "alternatives": ["seated_cable_row"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "dumbbell_bicep_curl", "targetSets": 2, "repRange": {"min": 10, "max": 12}},
+          {"exerciseId": "plank", "targetSets": 3, "targetDurationSeconds": 45, "restSeconds": 60}
+        ]},
+        {"name": "Full Body B", "slots": [
+          {"exerciseId": "romanian_deadlift", "alternatives": ["dumbbell_romanian_deadlift"], "targetSets": 3, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "overhead_press", "alternatives": ["dumbbell_shoulder_press"], "targetSets": 3, "repRange": {"min": 6, "max": 10}},
+          {"exerciseId": "lat_pulldown", "alternatives": ["pull_up"], "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "walking_lunge", "alternatives": ["split_squat"], "targetSets": 2, "repRange": {"min": 10, "max": 12}},
+          {"exerciseId": "triceps_pushdown", "targetSets": 2, "repRange": {"min": 10, "max": 12}}
+        ]}
+      ]
+    },
+    {
+      "templateId": "bro_split",
+      "name": "Bro Split",
+      "summary": "One muscle group a day, Monday to Friday.",
+      "splitType": "bro_split",
+      "schedule": "weekly",
+      "days": [
+        {"name": "Chest", "weekday": 2, "slots": [
+          {"exerciseId": "barbell_bench_press", "alternatives": ["dumbbell_bench_press"], "targetSets": 4, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "incline_dumbbell_bench_press", "targetSets": 3, "repRange": {"min": 8, "max": 12}},
+          {"exerciseId": "cable_fly", "alternatives": ["pec_deck", "dumbbell_fly"], "targetSets": 3, "repRange": {"min": 12, "max": 15}},
+          {"exerciseId": "dip", "alternatives": ["push_up"], "targetSets": 3, "repRange": {"min": 8, "max": 12}}
+        ]},
+        {"name": "Back", "weekday": 3, "slots": [
+          {"exerciseId": "conventional_deadlift", "alternatives": ["trap_bar_deadlift"], "targetSets": 3, "repRange": {"min": 3, "max": 6}, "restSeconds": 180},
+          {"exerciseId": "pull_up", "alternatives": ["lat_pulldown"], "targetSets": 3, "repRange": {"min": 6, "max": 10}},
+          {"exerciseId": "barbell_row", "alternatives": ["t_bar_row"], "targetSets": 3, "repRange": {"min": 8, "max": 10}},
+          {"exerciseId": "straight_arm_pulldown", "targetSets": 3, "repRange": {"min": 12, "max": 15}}
+        ]},
+        {"name": "Shoulders", "weekday": 4, "slots": [
+          {"exerciseId": "overhead_press", "alternatives": ["dumbbell_shoulder_press"], "targetSets": 4, "repRange": {"min": 6, "max": 10}, "restSeconds": 150},
+          {"exerciseId": "lateral_raise", "alternatives": ["cable_lateral_raise"], "targetSets": 4, "repRange": {"min": 12, "max": 15}},
+          {"exerciseId": "reverse_fly", "alternatives": ["rear_delt_machine_fly", "face_pull"], "targetSets": 3, "repRange": {"min": 12, "max": 15}},
+          {"exerciseId": "dumbbell_shrug", "alternatives": ["barbell_shrug"], "targetSets": 3, "repRange": {"min": 10, "max": 15}}
+        ]},
+        {"name": "Arms", "weekday": 5, "slots": [
+          {"exerciseId": "ez_bar_curl", "alternatives": ["barbell_curl"], "targetSets": 3, "repRange": {"min": 8, "max": 12}, "superset": "a"},
+          {"exerciseId": "skull_crusher", "alternatives": ["overhead_triceps_extension"], "targetSets": 3, "repRange": {"min": 8, "max": 12}, "superset": "a"},
+          {"exerciseId": "hammer_curl", "targetSets": 3, "repRange": {"min": 10, "max": 12}, "superset": "b"},
+          {"exerciseId": "triceps_pushdown", "targetSets": 3, "repRange": {"min": 10, "max": 15}, "superset": "b"}
+        ]},
+        {"name": "Legs", "weekday": 6, "slots": [
+          {"exerciseId": "barbell_back_squat", "alternatives": ["hack_squat"], "targetSets": 4, "repRange": {"min": 6, "max": 10}, "restSeconds": 180},
+          {"exerciseId": "leg_press", "targetSets": 3, "repRange": {"min": 10, "max": 12}},
+          {"exerciseId": "leg_extension", "targetSets": 3, "repRange": {"min": 12, "max": 15}},
+          {"exerciseId": "lying_leg_curl", "targetSets": 3, "repRange": {"min": 10, "max": 12}},
+          {"exerciseId": "standing_calf_raise", "targetSets": 4, "repRange": {"min": 10, "max": 15}}
+        ]}
+      ]
+    }
+  ]
+}

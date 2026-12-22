@@ -218,6 +218,6 @@ private struct ObservabilityRow: View {
     NavigationStack {
         ExerciseDetailView(exerciseId: "dumbbell_bicep_curl")
     }
-    .environment(\.exerciseRepository, PreviewData.repository)
+    .repositories(PreviewData.database)
     .tint(DSColor.accent)
 }

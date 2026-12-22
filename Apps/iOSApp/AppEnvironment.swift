@@ -4,6 +4,15 @@ import Storage
 extension EnvironmentValues {
     /// Set once at launch by `FitTrackApp`. Nil only if the database failed to open.
     @Entry var exerciseRepository: ExerciseCatalogRepository?
+    @Entry var routineRepository: RoutineRepository?
+}
+
+extension View {
+    /// Injects every repository backed by `database`.
+    func repositories(_ database: AppDatabase) -> some View {
+        environment(\.exerciseRepository, ExerciseCatalogRepository(database: database))
+            .environment(\.routineRepository, RoutineRepository(database: database))
+    }
 }
 
 enum AppStartup {
@@ -16,10 +25,12 @@ enum AppStartup {
 #if DEBUG
 enum PreviewData {
     /// In-memory database with the bundled catalogue, for SwiftUI previews only.
-    @MainActor static let repository: ExerciseCatalogRepository = {
+    @MainActor static let database: AppDatabase = {
         let database = try! AppDatabase.inMemory()
         try! CatalogSeeder(database: database).syncBundledCatalog()
-        return ExerciseCatalogRepository(database: database)
+        return database
     }()
+
+    @MainActor static var repository: ExerciseCatalogRepository { ExerciseCatalogRepository(database: database) }
 }
 #endif

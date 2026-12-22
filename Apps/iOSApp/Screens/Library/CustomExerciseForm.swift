@@ -200,6 +200,6 @@ private struct MultiSelectLink<Value: ExerciseVocabulary>: View {
 
 #Preview {
     CustomExerciseForm(editing: nil)
-        .environment(\.exerciseRepository, PreviewData.repository)
+        .repositories(PreviewData.database)
         .tint(DSColor.accent)
 }

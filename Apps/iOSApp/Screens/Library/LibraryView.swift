@@ -185,6 +185,6 @@ struct ExerciseRow: View {
 
 #Preview {
     LibraryView()
-        .environment(\.exerciseRepository, PreviewData.repository)
+        .repositories(PreviewData.database)
         .tint(DSColor.accent)
 }

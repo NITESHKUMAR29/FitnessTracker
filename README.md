@@ -13,7 +13,7 @@ Apps/WatchApp/           Apple Watch app (SwiftUI), embedded in the iPhone app
 Packages/FitnessKit/     Shared code
   DomainModels           State machines, preferences
   DesignSystem           Color/type/spacing tokens, shared components
-  Storage                SQLite (GRDB): migrations, exercise catalogue, search
+  Storage                SQLite (GRDB): migrations, exercise catalogue, search, routines + templates
 Docs/ADRs/               Architecture decision records
 scripts/build.sh         Generate + test + build both targets for the simulator
 ```
@@ -39,7 +39,7 @@ xcodegen generate && open FitnessTracker.xcodeproj
 
 - [x] M0 Project foundation
 - [x] M1 Offline exercise library
-- [ ] M2 Routine builder
+- [x] M2 Routine builder
 - [ ] M3 Watch workout + manual logger
 - [ ] M4 Watch ↔ iPhone sync
 - [ ] M5 Calibration dashboard

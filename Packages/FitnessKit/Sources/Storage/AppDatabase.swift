@@ -114,6 +114,55 @@ public struct AppDatabase: Sendable {
             }
         }
 
+        migrator.registerMigration("v2_routines") { db in
+            try db.create(table: "routine") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("splitType", .text).notNull()
+                t.column("schedule", .text).notNull()
+                t.column("isActive", .boolean).notNull()
+                t.column("isArchived", .boolean).notNull()
+                /// Rotation pointer; not a foreign key so deleting a day never blocks.
+                t.column("nextDayId", .text)
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+            }
+            // At most one active routine.
+            try db.execute(sql: "CREATE UNIQUE INDEX routine_single_active ON routine(isActive) WHERE isActive = 1")
+
+            try db.create(table: "routine_day") { t in
+                t.primaryKey("id", .text)
+                t.column("routineId", .text).notNull().indexed().references("routine", onDelete: .cascade)
+                t.column("position", .integer).notNull()
+                t.column("name", .text).notNull()
+                t.column("weekday", .integer).check { $0 == nil || ($0 >= 1 && $0 <= 7) }
+                t.column("supersetRest", .text).notNull()
+                t.column("notes", .text)
+            }
+
+            try db.create(table: "routine_slot") { t in
+                t.primaryKey("id", .text)
+                t.column("dayId", .text).notNull().indexed().references("routine_day", onDelete: .cascade)
+                t.column("position", .integer).notNull()
+                // Exercises are never hard-deleted, so this never blocks a delete.
+                t.column("exerciseId", .text).notNull().indexed().references("exercise")
+                t.column("alternatives", .jsonText).notNull()
+                t.column("targetSets", .integer).notNull()
+                t.column("repMin", .integer)
+                t.column("repMax", .integer)
+                t.column("targetDurationSeconds", .integer)
+                t.column("targetLoadValue", .double)
+                t.column("targetLoadUnit", .text)
+                t.column("targetLoadSemantics", .text)
+                t.column("restSeconds", .integer)
+                t.column("tempo", .text)
+                t.column("laterality", .text).notNull()
+                t.column("repCountMeaning", .text)
+                t.column("supersetGroupId", .text)
+                t.column("notes", .text)
+            }
+        }
+
         return migrator
     }
 }

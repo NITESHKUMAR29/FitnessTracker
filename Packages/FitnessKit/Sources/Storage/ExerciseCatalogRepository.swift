@@ -93,6 +93,13 @@ public struct ExerciseCatalogRepository: Sendable {
         try await database.reader.read { db in try Self.items(db, ids: [id]).first }
     }
 
+    /// Exercises by ID, including inactive ones (routines may still reference them).
+    public func exercises(ids: Set<String>) async throws -> [String: Exercise] {
+        try await database.reader.read { db in
+            Dictionary(uniqueKeysWithValues: try Self.items(db, ids: Array(ids)).map { ($0.id, $0.exercise) })
+        }
+    }
+
     public func observeItem(id: String) -> AsyncValueObservation<ExerciseListItem?> {
         ValueObservation
             .tracking { db in try Self.items(db, ids: [id]).first }
@@ -110,6 +117,37 @@ public struct ExerciseCatalogRepository: Sendable {
             .tracking { db in try Self.recent(db, limit: limit) }
             .removeDuplicates()
             .values(in: database.reader)
+    }
+
+    /// Substitutes for an exercise (PRD §6.1): same movement pattern and/or primary muscles,
+    /// best match first. Never includes the exercise itself or inactive ones.
+    public func similar(to exerciseId: String, limit: Int = 10) async throws -> [ExerciseListItem] {
+        try await database.reader.read { db in
+            guard let target = try Self.items(db, ids: [exerciseId]).first?.exercise else { return [] }
+            let all = try Self.search(db, ExerciseQuery())
+            return Array(Self.rankSimilar(all, to: target).prefix(limit))
+        }
+    }
+
+    static func rankSimilar(_ items: [ExerciseListItem], to target: Exercise) -> [ExerciseListItem] {
+        func score(_ other: Exercise) -> Int {
+            let patterns = Set(other.movementPattern).intersection(target.movementPattern).count
+            let muscles = Set(other.primaryMuscles).intersection(target.primaryMuscles).count
+            guard patterns > 0 || muscles > 0 else { return 0 }
+            var total = patterns * 3 + muscles * 2
+            if other.modality == target.modality { total += 1 }
+            if !Set(other.equipment).isDisjoint(with: target.equipment) { total += 1 }
+            return total
+        }
+        return items
+            .filter { $0.id != target.id }
+            .map { (item: $0, score: score($0.exercise)) }
+            .filter { $0.score >= 3 }
+            .sorted { lhs, rhs in
+                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                return lhs.item.exercise.displayName.localizedStandardCompare(rhs.item.exercise.displayName) == .orderedAscending
+            }
+            .map(\.item)
     }
 
     // MARK: Favorites and usage
