@@ -163,6 +163,67 @@ public struct AppDatabase: Sendable {
             }
         }
 
+        migrator.registerMigration("v3_workouts") { db in
+            try db.create(table: "workout_session") { t in
+                t.primaryKey("id", .text)
+                t.column("schemaVersion", .integer).notNull()
+                t.column("sourceDevice", .text).notNull()
+                t.column("startedAt", .datetime).notNull().indexed()
+                t.column("endedAt", .datetime)
+                t.column("startUptime", .double)
+                t.column("state", .text).notNull().indexed()
+                // Routine references are plain text: routine edits replace days and slots,
+                // and deleting a routine must never touch workout history.
+                t.column("routineId", .text)
+                t.column("routineName", .text)
+                t.column("dayId", .text)
+                t.column("dayName", .text)
+                t.column("learningState", .text).notNull()
+                t.column("motionStatus", .text).notNull()
+                t.column("pauses", .jsonText).notNull()
+                t.column("activeSet", .jsonText)
+                t.column("restTimer", .jsonText)
+                t.column("notes", .text)
+                t.column("updatedAt", .datetime).notNull()
+            }
+
+            try db.create(table: "workout_exercise") { t in
+                t.primaryKey("id", .text)
+                t.column("sessionId", .text).notNull().indexed().references("workout_session", onDelete: .cascade)
+                t.column("orderIndex", .integer).notNull()
+                // No foreign keys: history must survive catalogue and routine changes.
+                t.column("plannedExerciseId", .text)
+                t.column("performedExerciseId", .text).notNull().indexed()
+                t.column("slotId", .text)
+                t.column("provenance", .text).notNull()
+                t.column("supersetGroupId", .text)
+                t.column("notes", .text)
+            }
+
+            try db.create(table: "workout_set") { t in
+                t.primaryKey("id", .text)
+                t.column("workoutExerciseId", .text).notNull().indexed().references("workout_exercise", onDelete: .cascade)
+                t.column("setIndex", .integer).notNull()
+                t.column("startedAt", .datetime)
+                t.column("endedAt", .datetime).notNull()
+                t.column("startOffsetMs", .integer)
+                t.column("endOffsetMs", .integer)
+                t.column("repCount", .integer)
+                t.column("repCountSource", .text)
+                t.column("repCountMeaning", .text)
+                t.column("durationSeconds", .integer)
+                t.column("loadValue", .double)
+                t.column("loadUnit", .text)
+                t.column("loadSemantics", .text)
+                t.column("loadProvenance", .text)
+                t.column("side", .text).notNull()
+                t.column("completion", .text).notNull()
+                t.column("isWarmup", .boolean).notNull()
+                t.column("notes", .text)
+                t.column("sensorChunkIds", .jsonText).notNull()
+            }
+        }
+
         return migrator
     }
 }

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import DomainModels
 @testable import Storage
+import Catalog
 
 /// Fresh in-memory database with the bundled catalogue.
 func seededRepository() throws -> ExerciseCatalogRepository {

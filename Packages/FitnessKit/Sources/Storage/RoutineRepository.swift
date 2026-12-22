@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import DomainModels
+import Catalog
 
 // MARK: - Records
 
@@ -90,78 +91,6 @@ extension RoutineSchedule: DatabaseValueConvertible {}
 extension SupersetRestPolicy: DatabaseValueConvertible {}
 extension RepCountMeaning: DatabaseValueConvertible {}
 extension WeightUnit: DatabaseValueConvertible {}
-
-// MARK: - Templates
-
-/// A bundled starter routine (`routine_templates.json`). Instantiating it creates fresh IDs.
-public struct RoutineTemplate: Decodable, Sendable, Hashable, Identifiable {
-    public var templateId: String
-    public var name: String
-    public var summary: String
-    public var splitType: SplitType
-    public var schedule: RoutineSchedule
-    public var days: [Day]
-
-    public var id: String { templateId }
-
-    public struct Day: Decodable, Sendable, Hashable {
-        public var name: String
-        public var weekday: Int?
-        public var slots: [Slot]
-    }
-
-    public struct Slot: Decodable, Sendable, Hashable {
-        public var exerciseId: String
-        public var alternatives: [String]?
-        public var targetSets: Int
-        public var repRange: RepRange?
-        public var targetDurationSeconds: Int?
-        public var restSeconds: Int?
-        /// Template-local superset label; consecutive slots with the same label are one superset.
-        public var superset: String?
-    }
-
-    public var exerciseIds: Set<String> {
-        Set(days.flatMap { $0.slots.flatMap { [$0.exerciseId] + ($0.alternatives ?? []) } })
-    }
-
-    public static func bundled() throws -> [RoutineTemplate] {
-        struct File: Decodable { var templates: [RoutineTemplate] }
-        guard let url = Bundle.module.url(forResource: "routine_templates", withExtension: "json") else {
-            throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: "routine_templates.json"])
-        }
-        return try JSONDecoder().decode(File.self, from: Data(contentsOf: url)).templates
-    }
-
-    /// A new routine from this template. Laterality and default rest come from each exercise.
-    func makeRoutine(exercises: [String: Exercise], defaultRestSeconds: Int, now: Date) -> Routine {
-        let days = days.map { day in
-            var groups: [String: String] = [:]
-            let slots = day.slots.map { item -> RoutineSlot in
-                let exercise = exercises[item.exerciseId]
-                let laterality = exercise?.laterality ?? .bilateral
-                return RoutineSlot(
-                    exerciseId: item.exerciseId,
-                    alternatives: item.alternatives ?? [],
-                    targetSets: item.targetSets,
-                    repRange: item.repRange,
-                    targetDurationSeconds: item.targetDurationSeconds,
-                    restSeconds: item.restSeconds ?? exercise?.defaultRestSeconds ?? defaultRestSeconds,
-                    laterality: laterality,
-                    repCountMeaning: RepCountMeaning.default(for: laterality),
-                    supersetGroupId: item.superset.map { label in
-                        if let existing = groups[label] { return existing }
-                        let fresh = RoutineID.newSuperset()
-                        groups[label] = fresh
-                        return fresh
-                    }
-                )
-            }
-            return RoutineDay(name: day.name, weekday: day.weekday, slots: slots)
-        }
-        return Routine(name: name, splitType: splitType, schedule: schedule, days: days, createdAt: now, updatedAt: now)
-    }
-}
 
 // MARK: - Repository
 

@@ -2,6 +2,7 @@ import SwiftUI
 import DesignSystem
 import DomainModels
 import Storage
+import Catalog
 
 /// Routines tab (PRD §4.5, §6.1): list, create from scratch or a template, duplicate, archive, delete.
 struct RoutinesView: View {

@@ -166,14 +166,18 @@ public struct ExerciseCatalogRepository: Sendable {
     /// Records that the exercise was used (opened in the library now; logged in a set from M3).
     public func markUsed(exerciseId: String, at date: Date = Date()) async throws {
         try await database.writer.write { db in
-            if var usage = try ExerciseUsageRecord.fetchOne(db, key: exerciseId) {
-                usage.lastUsedAt = max(usage.lastUsedAt, date)
-                usage.useCount += 1
-                try usage.update(db)
-            } else {
-                guard try ExerciseRecord.exists(db, key: exerciseId) else { throw ExerciseCatalogError.notFound(exerciseId) }
-                try ExerciseUsageRecord(exerciseId: exerciseId, lastUsedAt: date, useCount: 1).insert(db)
-            }
+            try Self.markUsed(db, exerciseId: exerciseId, at: date)
+        }
+    }
+
+    static func markUsed(_ db: Database, exerciseId: String, at date: Date) throws {
+        if var usage = try ExerciseUsageRecord.fetchOne(db, key: exerciseId) {
+            usage.lastUsedAt = max(usage.lastUsedAt, date)
+            usage.useCount += 1
+            try usage.update(db)
+        } else {
+            guard try ExerciseRecord.exists(db, key: exerciseId) else { throw ExerciseCatalogError.notFound(exerciseId) }
+            try ExerciseUsageRecord(exerciseId: exerciseId, lastUsedAt: date, useCount: 1).insert(db)
         }
     }
 

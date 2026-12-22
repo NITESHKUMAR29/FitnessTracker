@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import DomainModels
 @testable import Storage
+import Catalog
 
 @Suite("Search and aliases")
 struct SearchTests {

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import DomainModels
 @testable import Storage
+import Catalog
 
 struct Repositories {
     let routines: RoutineRepository

@@ -1,24 +1,33 @@
 import SwiftUI
 import DesignSystem
 import Storage
+import Catalog
 import DomainModels
 
 @main
 struct FitTrackApp: App {
     private let database: Result<AppDatabase, any Error>
+    @State private var workoutCenter: WorkoutCenter?
 
     init() {
         database = AppStartup.openDatabase()
-        if case .success(let database) = database { DebugLaunch.seedDemoRoutine(database) }
+        if case .success(let database) = database {
+            DebugLaunch.seedDemoRoutine(database)
+            DebugLaunch.seedDemoWorkout(database)
+            _workoutCenter = State(initialValue: WorkoutCenter(repository: WorkoutRepository(database: database)))
+        }
     }
 
     var body: some Scene {
         WindowGroup {
             switch database {
             case .success(let database):
-                RootView()
-                    .repositories(database)
-                    .tint(DSColor.accent)
+                if let workoutCenter {
+                    RootView()
+                        .repositories(database)
+                        .environment(workoutCenter)
+                        .tint(DSColor.accent)
+                }
             case .failure(let error):
                 DatabaseErrorView(error: error)
             }
@@ -32,8 +41,20 @@ enum AppTab: String, Hashable {
 
 struct RootView: View {
     @State private var tab = DebugLaunch.initialTab ?? .today
+    @Environment(WorkoutCenter.self) private var workoutCenter
 
     var body: some View {
+        @Bindable var center = workoutCenter
+        tabs
+            .fullScreenCover(isPresented: $center.isPresented) {
+                if let id = center.activeSessionId {
+                    ActiveWorkoutView(sessionId: id)
+                }
+            }
+            .task { await workoutCenter.observe() }
+    }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
             Tab("Today", systemImage: "sun.max", value: .today) {
                 TodayView()
@@ -91,6 +112,55 @@ enum DebugLaunch {
         #endif
     }
 
+    /// `-uiOpenSetSheet <index>`: in the resumed workout, opens the log sheet for that exercise.
+    static var openSetSheetExerciseIndex: Int? {
+        #if DEBUG
+        value(after: "-uiOpenSetSheet").flatMap(Int.init)
+        #else
+        nil
+        #endif
+    }
+
+    /// `-uiDemoWorkout active|finished`: on a database without workouts, logs a short demo
+    /// workout from the active routine's next day (or a free one). DEBUG builds only.
+    static func seedDemoWorkout(_ database: AppDatabase) {
+        #if DEBUG
+        guard let mode = value(after: "-uiDemoWorkout") else { return }
+        let workouts = WorkoutRepository(database: database)
+        let routines = RoutineRepository(database: database)
+        let semaphore = DispatchSemaphore(value: 0)
+        Task.detached {
+            defer { semaphore.signal() }
+            guard (try? await workouts.history().isEmpty) == true, (try? await workouts.activeSession()) == nil else { return }
+            let context = try? await routines.activeContext()
+            let start = Date().addingTimeInterval(mode == "finished" ? -86_400 : -1_500)
+            var session = WorkoutSession.start(on: .iphone, context: context, now: start)
+            session.motionStatus = .off
+            let slots = context?.day.slots.prefix(2) ?? []
+            let plan: [(String, RoutineSlot?)] = slots.isEmpty
+                ? [("barbell_back_squat", nil), ("plank", nil)]
+                : slots.map { ($0.exerciseId, $0) }
+            var clock = start
+            for (index, (exerciseId, slot)) in plan.enumerated() {
+                guard let id = try? session.addExercise(performedExerciseId: exerciseId, slot: slot, now: clock) else { continue }
+                for setNumber in 0..<(index == 0 ? 3 : 1) {
+                    clock = clock.addingTimeInterval(150)
+                    let load = SetLoad(value: 60 + Double(setNumber) * 2.5, unit: .kg, semantics: .totalExternal)
+                    let entry = exerciseId == "plank" ? SetEntry(durationSeconds: 45) : SetEntry(repCount: 8 - setNumber, load: load)
+                    _ = try? session.logSet(exercise: id, entry: entry, restSeconds: 120, now: clock)
+                }
+            }
+            if mode == "finished" {
+                try? session.finish(now: clock.addingTimeInterval(120))
+                try? await workouts.complete(session)
+            } else {
+                try? await workouts.start(session)
+            }
+        }
+        semaphore.wait()
+        #endif
+    }
+
     /// `-uiDemoRoutine <templateId>`: on an empty database, creates that template and makes it active.
     static func seedDemoRoutine(_ database: AppDatabase) {
         #if DEBUG
@@ -133,5 +203,6 @@ struct DatabaseErrorView: View {
 #Preview {
     RootView()
         .repositories(PreviewData.database)
+        .environment(WorkoutCenter(repository: WorkoutRepository(database: PreviewData.database)))
         .tint(DSColor.accent)
 }

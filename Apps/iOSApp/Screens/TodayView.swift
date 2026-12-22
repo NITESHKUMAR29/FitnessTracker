@@ -8,6 +8,7 @@ struct TodayView: View {
     @AppStorage(PreferenceKey.learningState) private var learningState = LearningState.calibration
     @Environment(\.routineRepository) private var routines
     @Environment(\.exerciseRepository) private var catalog
+    @Environment(WorkoutCenter.self) private var workoutCenter
 
     @State private var activeRoutine: Routine?
     @State private var names: [String: String] = [:]
@@ -20,14 +21,27 @@ struct TodayView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: DSSpacing.m) {
-                    Button("Start free workout") {}
+                    if workoutCenter.activeSessionId != nil {
+                        VStack(alignment: .leading, spacing: DSSpacing.s) {
+                            Label("Workout in progress", systemImage: "record.circle")
+                                .font(DSFont.sectionTitle)
+                                .foregroundStyle(DSColor.accent)
+                            Text(workoutCenter.activeTitle ?? "Workout")
+                                .font(DSFont.body)
+                            Button("Resume workout") { workoutCenter.isPresented = true }
+                                .buttonStyle(.dsPrimary)
+                        }
+                        .dsCard()
+                    } else {
+                        Button("Start free workout") {
+                            Task { await workoutCenter.start(context: nil, learningState: learningState) }
+                        }
                         .buttonStyle(.dsPrimary)
-                        .disabled(true)
-                        .accessibilityHint("Available once workout capture is built")
 
-                    Text("Workout capture arrives in Milestone 3. Until then, build your library and routines.")
-                        .font(DSFont.caption)
-                        .foregroundStyle(DSColor.secondaryText)
+                        Text("Logged on iPhone, without wrist motion. Start on the Watch to record motion.")
+                            .font(DSFont.caption)
+                            .foregroundStyle(DSColor.secondaryText)
+                    }
 
                     nextRoutineCard
                         .dsCard()
@@ -52,6 +66,12 @@ struct TodayView: View {
             .background(DSColor.background)
             .navigationTitle("Today")
             .task { await observeActiveRoutine() }
+            .alert("Couldn't start", isPresented: Binding(get: { workoutCenter.errorMessage != nil },
+                                                          set: { if !$0 { workoutCenter.errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(workoutCenter.errorMessage ?? "")
+            }
         }
     }
 
@@ -101,10 +121,12 @@ struct TodayView: View {
                         }
                     }
                 }
-                Button("Start \(day.name)") {}
+                if workoutCenter.activeSessionId == nil {
+                    Button("Start \(day.name)") {
+                        Task { await workoutCenter.start(context: RoutineContext(routine: routine, day: day), learningState: learningState) }
+                    }
                     .buttonStyle(.dsPrimary)
-                    .disabled(true)
-                    .accessibilityHint("Available once workout capture is built")
+                }
             } else if hasLoaded {
                 Text(activeRoutine == nil
                      ? "No active routine. Pick one in Routines, or start a free workout."

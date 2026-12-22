@@ -1,39 +1,64 @@
 import SwiftUI
 import DesignSystem
+import DomainModels
 
 @main
 struct FitTrackWatchApp: App {
+    @State private var controller = WatchWorkoutController()
+    @State private var launched = false
+
     var body: some Scene {
         WindowGroup {
-            WatchStartView()
+            WatchRootView()
+                .environment(controller)
                 .tint(DSColor.accent)
+                .task {
+                    guard !launched else { return }
+                    launched = true
+                    await controller.restore()
+                    await DemoWorkout.run(controller)
+                }
         }
     }
 }
 
-struct WatchStartView: View {
+struct WatchRootView: View {
+    @Environment(WatchWorkoutController.self) private var controller
+
     var body: some View {
-        NavigationStack {
-            VStack(spacing: DSSpacing.s) {
-                Spacer(minLength: 0)
-                Text("Ready")
-                    .font(DSFont.watchPrimary)
-                    .foregroundStyle(DSColor.primaryText)
-                Button("Start") {}
-                    .buttonStyle(.dsPrimary)
-                    .disabled(true)
-                Text("Workout capture arrives in Milestone 3.")
-                    .font(DSFont.caption)
-                    .foregroundStyle(DSColor.secondaryText)
-                    .multilineTextAlignment(.center)
-                Spacer(minLength: 0)
+        @Bindable var controller = controller
+        Group {
+            if controller.session != nil {
+                ActiveWorkoutView()
+            } else if let finished = controller.lastFinished {
+                WorkoutSummaryView(session: finished)
+            } else {
+                WatchStartView()
             }
-            .padding(.horizontal, DSSpacing.s)
-            .navigationTitle("FitTrack")
+        }
+        .alert("Problem", isPresented: Binding(get: { controller.errorMessage != nil }, set: { if !$0 { controller.errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(controller.errorMessage ?? "")
         }
     }
 }
 
-#Preview {
-    WatchStartView()
+/// DEBUG-only demo data for screenshots (`-uiWatchDemo`).
+enum DemoWorkout {
+    @MainActor static func run(_ controller: WatchWorkoutController) async {
+        #if DEBUG
+        guard let mode = DebugLaunch.demo, controller.session == nil else { return }
+        await controller.start()
+        if let squat = controller.catalog.first(where: { $0.id == "barbell_back_squat" }) {
+            controller.choose(exercise: squat)
+            for reps in [8, 8] {
+                controller.beginSet()
+                controller.logSet(SetEntry(repCount: reps, load: SetLoad(value: 80, unit: .kg, semantics: .totalExternal)))
+            }
+            if mode == "active" { controller.skipRest() }
+        }
+        if mode == "summary" { await controller.end() }
+        #endif
+    }
 }

@@ -7,6 +7,8 @@ let package = Package(
     products: [
         .library(name: "DomainModels", targets: ["DomainModels"]),
         .library(name: "DesignSystem", targets: ["DesignSystem"]),
+        .library(name: "Catalog", targets: ["Catalog"]),
+        .library(name: "SensorCapture", targets: ["SensorCapture"]),
         .library(name: "Storage", targets: ["Storage"]),
     ],
     dependencies: [
@@ -16,13 +18,17 @@ let package = Package(
     targets: [
         .target(name: "DomainModels"),
         .target(name: "DesignSystem"),
+        // Bundled exercise catalogue and routine templates. No GRDB, so the Watch can use it.
+        .target(name: "Catalog", dependencies: ["DomainModels"], resources: [.process("Resources")]),
+        // Platform-neutral sensor contracts: samples, chunk format, sampling stats, durable queue.
+        .target(name: "SensorCapture", dependencies: ["DomainModels"]),
         .target(
             name: "Storage",
-            dependencies: ["DomainModels", .product(name: "GRDB", package: "GRDB.swift")],
-            resources: [.process("Resources")]
+            dependencies: ["DomainModels", "Catalog", .product(name: "GRDB", package: "GRDB.swift")]
         ),
         .testTarget(name: "DomainModelsTests", dependencies: ["DomainModels"]),
         .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"]),
-        .testTarget(name: "StorageTests", dependencies: ["Storage", "DomainModels"]),
+        .testTarget(name: "StorageTests", dependencies: ["Storage", "DomainModels", "Catalog"]),
+        .testTarget(name: "SensorCaptureTests", dependencies: ["SensorCapture", "DomainModels"]),
     ]
 )

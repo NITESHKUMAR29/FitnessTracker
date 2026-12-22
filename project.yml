@@ -35,6 +35,10 @@ targets:
         product: DesignSystem
       - package: FitnessKit
         product: Storage
+      - package: FitnessKit
+        product: Catalog
+      - package: FitnessKit
+        product: SensorCapture
       - target: FitTrackWatch
     settings:
       base:
@@ -53,11 +57,25 @@ targets:
     type: application
     platform: watchOS
     sources: [Apps/WatchApp]
+    entitlements:
+      path: Apps/WatchApp/FitTrackWatch.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+    info:
+      path: Apps/WatchApp/Info.plist
+      properties:
+        # Keeps the app running during an active HKWorkoutSession (PRD §10.3).
+        WKBackgroundModes: [workout-processing]
     dependencies:
       - package: FitnessKit
         product: DomainModels
       - package: FitnessKit
         product: DesignSystem
+      - package: FitnessKit
+        product: Catalog
+      - package: FitnessKit
+        product: SensorCapture
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.niteshkumar.fittrack.watchkitapp

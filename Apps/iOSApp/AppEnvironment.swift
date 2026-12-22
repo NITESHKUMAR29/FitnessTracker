@@ -12,6 +12,7 @@ extension View {
     func repositories(_ database: AppDatabase) -> some View {
         environment(\.exerciseRepository, ExerciseCatalogRepository(database: database))
             .environment(\.routineRepository, RoutineRepository(database: database))
+            .environment(\.workoutRepository, WorkoutRepository(database: database))
     }
 }
 
