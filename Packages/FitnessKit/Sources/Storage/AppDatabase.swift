@@ -1,0 +1,119 @@
+import Foundation
+import GRDB
+
+/// The iPhone's canonical SQLite database (PRD §14.1).
+/// Every schema change is a new, append-only migration: never edit a shipped one.
+public struct AppDatabase: Sendable {
+    public let writer: any DatabaseWriter
+    public var reader: any DatabaseReader { writer }
+
+    public init(_ writer: any DatabaseWriter) throws {
+        self.writer = writer
+        try Self.migrator.migrate(writer)
+    }
+
+    /// File name used by the export in Settings later (PRD §15 manifest uses `database/workout.sqlite`).
+    public static let fileName = "workout.sqlite"
+
+    /// Opens (or creates) the on-disk database and brings the built-in catalogue up to date.
+    public static func openOnDisk(directory: URL? = nil) throws -> AppDatabase {
+        let fileManager = FileManager.default
+        let folder = try directory ?? fileManager
+            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Database", isDirectory: true)
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let pool = try DatabasePool(path: folder.appendingPathComponent(fileName).path, configuration: configuration)
+        let database = try AppDatabase(pool)
+        try CatalogSeeder(database: database).syncBundledCatalog()
+        return database
+    }
+
+    /// Empty in-memory database, for tests and previews. Seeds nothing.
+    public static func inMemory() throws -> AppDatabase {
+        try AppDatabase(DatabaseQueue(configuration: configuration))
+    }
+
+    static var configuration: Configuration {
+        var config = Configuration()
+        config.foreignKeysEnabled = true
+        return config
+    }
+
+    static var migrator: DatabaseMigrator {
+        // Never set eraseDatabaseOnSchemaChange: this database holds real workout data.
+        var migrator = DatabaseMigrator()
+
+        migrator.registerMigration("v1_exercise_library") { db in
+            try db.create(table: "catalog_state") { t in
+                t.primaryKey("id", .integer).check { $0 == 1 }
+                t.column("catalogVersion", .integer).notNull()
+                t.column("syncedAt", .datetime).notNull()
+            }
+
+            try db.create(table: "exercise") { t in
+                t.primaryKey("id", .text)
+                t.column("schemaVersion", .integer).notNull()
+                t.column("displayNameKey", .text).notNull()
+                t.column("displayName", .text).notNull()
+                t.column("source", .text).notNull()
+                t.column("modality", .text).notNull().indexed()
+                t.column("movementPattern", .jsonText).notNull()
+                t.column("laterality", .text).notNull()
+                t.column("trackingMode", .text).notNull()
+                t.column("loadSemantics", .text).notNull()
+                t.column("wristObservability", .text).notNull()
+                t.column("mlClassId", .text)
+                t.column("repModelFamily", .text)
+                t.column("defaultRestSeconds", .integer)
+                t.column("instructions", .text)
+                t.column("instructionTags", .jsonText).notNull()
+                t.column("isUserEditable", .boolean).notNull()
+                t.column("isActive", .boolean).notNull().indexed()
+                /// Normalized names + aliases (see `SearchText.index`).
+                t.column("searchText", .text).notNull()
+                /// Catalogue version that last wrote a built-in row; nil for custom rows.
+                t.column("catalogVersion", .integer)
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+            }
+
+            try db.create(table: "exercise_alias") { t in
+                t.column("exerciseId", .text).notNull().references("exercise", onDelete: .cascade)
+                t.column("position", .integer).notNull()
+                t.column("alias", .text).notNull()
+                t.primaryKey(["exerciseId", "position"])
+            }
+
+            try db.create(table: "exercise_equipment") { t in
+                t.column("exerciseId", .text).notNull().references("exercise", onDelete: .cascade)
+                t.column("equipment", .text).notNull().indexed()
+                t.column("position", .integer).notNull()
+                t.primaryKey(["exerciseId", "equipment"])
+            }
+
+            try db.create(table: "exercise_muscle") { t in
+                t.column("exerciseId", .text).notNull().references("exercise", onDelete: .cascade)
+                t.column("muscle", .text).notNull()
+                t.column("role", .text).notNull().check { ["primary", "secondary"].contains($0) }
+                /// Editorial metadata only, never measured physiology (PRD §5.6).
+                t.column("emphasisPercent", .integer)
+                t.column("position", .integer).notNull()
+                t.primaryKey(["exerciseId", "muscle"])
+            }
+            try db.create(index: "exercise_muscle_on_muscle_role", on: "exercise_muscle", columns: ["muscle", "role"])
+
+            try db.create(table: "exercise_favorite") { t in
+                t.primaryKey("exerciseId", .text).references("exercise", onDelete: .cascade)
+                t.column("createdAt", .datetime).notNull()
+            }
+
+            try db.create(table: "exercise_usage") { t in
+                t.primaryKey("exerciseId", .text).references("exercise", onDelete: .cascade)
+                t.column("lastUsedAt", .datetime).notNull().indexed()
+                t.column("useCount", .integer).notNull()
+            }
+        }
+
+        return migrator
+    }
+}

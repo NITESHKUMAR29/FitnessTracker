@@ -1,0 +1,5 @@
+// Free "Personal Team" signing. Apps signed this way expire after 7 days;
+// re-run from Xcode to reinstall (app data is kept).
+// The team ID lives in Signing.local.xcconfig (git-ignored); see Signing.local.xcconfig.example.
+CODE_SIGN_STYLE = Automatic
+#include? "Signing.local.xcconfig"
