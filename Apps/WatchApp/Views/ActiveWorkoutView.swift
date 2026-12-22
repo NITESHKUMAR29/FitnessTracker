@@ -129,6 +129,14 @@ struct SetPage: View {
                             Button("Log without timing") { entrySheet = controller.prefill() }
                                 .font(DSFont.caption)
                         }
+                    } else if let next = controller.remainingSlots.first, let exercise = controller.exercisesById[next.exerciseId] {
+                        Text("Up next")
+                            .font(DSFont.caption)
+                            .foregroundStyle(DSColor.secondaryText)
+                        Button(exercise.displayName) { controller.choose(exercise: exercise, slot: next) }
+                            .buttonStyle(.dsPrimary)
+                        Button("Other exercise") { showPicker = true }
+                            .font(DSFont.caption)
                     } else {
                         Text("Pick what you're doing first.")
                             .font(DSFont.body)

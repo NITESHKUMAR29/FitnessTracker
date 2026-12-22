@@ -22,21 +22,26 @@ final class WatchWorkoutController {
     private(set) var pendingWorkouts = 0
     private(set) var queueBytes: Int64 = 0
     var errorMessage: String?
+    /// Preferences and the next routine day, from the iPhone.
+    private(set) var context: WatchContext
 
     private let queue: DurableQueue?
     private let health = HealthWorkoutService()
+    @ObservationIgnored private let sync = WatchSyncService()
     @ObservationIgnored private var motion: MotionCaptureService?
     @ObservationIgnored private var recorder: SensorRecorder?
     @ObservationIgnored private var pendingWrite: Task<Void, Never>?
     @ObservationIgnored private var isStarting = false
+    /// Time ranges of this workout's chunks, for linking them to sets.
+    @ObservationIgnored private var chunkWindows: [SensorWindow] = []
     private let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         return encoder
     }()
 
-    /// Until preferences sync from the iPhone (M4), the Watch logs in kg.
-    let weightUnit = WeightUnit.kg
+    var weightUnit: WeightUnit { context.weightUnit }
+    private static let contextKey = "sync.watchContext"
 
     init() {
         do {
@@ -52,9 +57,55 @@ final class WatchWorkoutController {
             catalog = seed.exercises.filter(\.isActive).sorted { $0.displayName < $1.displayName }
             exercisesById = Dictionary(uniqueKeysWithValues: seed.exercises.map { ($0.id, $0) })
         }
+        context = UserDefaults.standard.data(forKey: Self.contextKey)
+            .flatMap { try? SyncEnvelope.decoder.decode(WatchContext.self, from: $0) } ?? WatchContext()
+        for exercise in context.customExercises { exercisesById[exercise.id] = exercise }
         motion = MotionCaptureService { [weak self] chunk in
             Task { @MainActor in await self?.received(chunk) }
         }
+        sync.onContext = { [weak self] in self?.apply($0) }
+        sync.onAck = { [weak self] ack in Task { await self?.apply(ack) } }
+        sync.onActivated = { [weak self] in Task { await self?.resendPending() } }
+        sync.activate()
+    }
+
+    // MARK: Sync
+
+    private func apply(_ new: WatchContext) {
+        context = new
+        for exercise in new.customExercises { exercisesById[exercise.id] = exercise }
+        if let data = try? SyncEnvelope.encoder.encode(new) { UserDefaults.standard.set(data, forKey: Self.contextKey) }
+    }
+
+    /// Deletes what the iPhone has committed. The running workout's snapshot stays for recovery.
+    private func apply(_ ack: SyncAck) async {
+        guard let queue else { return }
+        do {
+            try await queue.apply(ack, keepingSession: session?.id)
+        } catch {
+            errorMessage = "Sync cleanup failed: \(error.localizedDescription)"
+        }
+        await refreshQueueStats()
+    }
+
+    private func resendPending() async {
+        guard let queue, let outbox = try? await queue.outbox() else { return }
+        sync.resend(snapshots: outbox.snapshots, chunks: outbox.chunks) { queue.payloadURL(for: $0) }
+    }
+
+    /// The next planned routine day from the iPhone, when the Watch has one.
+    var plannedContext: RoutineContext? { context.routineContext }
+
+    func slot(for exercise: WorkoutExercise) -> RoutineSlot? {
+        guard let slotId = exercise.slotId, let day = context.day, day.id == session?.dayId else { return nil }
+        return day.slots.first { $0.id == slotId }
+    }
+
+    /// Planned slots not started yet in this workout.
+    var remainingSlots: [RoutineSlot] {
+        guard let session, let day = context.day, day.id == session.dayId else { return [] }
+        let added = Set(session.exercises.compactMap(\.slotId))
+        return day.slots.filter { !added.contains($0.id) }
     }
 
     // MARK: Launch
@@ -74,6 +125,7 @@ final class WatchWorkoutController {
                 let recovered = await health.recover()
                 let chunks = (try? await queue.pendingChunks(sessionId: active.id)) ?? []
                 chunkCount = chunks.count
+                chunkWindows = chunks.map(\.window)
                 startMotion(firstChunkIndex: (chunks.map(\.chunkIndex).max() ?? -1) + 1, healthRunning: recovered)
             }
         }
@@ -82,15 +134,20 @@ final class WatchWorkoutController {
 
     // MARK: Lifecycle
 
-    func start() async {
+    /// Starts a free workout, or the planned routine day when `routine` is true.
+    func start(routine: Bool = false) async {
         // FR-002: a double tap must not start two workouts across the awaits below.
         guard session == nil, !isStarting else { return }
         isStarting = true
         defer { isStarting = false }
         let now = Date()
-        var new = WorkoutSession.start(on: .watch, now: now, uptime: ProcessInfo.processInfo.systemUptime)
+        var new = WorkoutSession.start(
+            on: .watch, context: routine ? plannedContext : nil, learningState: context.learningState,
+            now: now, uptime: ProcessInfo.processInfo.systemUptime
+        )
         chunkCount = 0
         gapCount = 0
+        chunkWindows = []
 
         var healthRunning = false
         if !DebugLaunch.skipHealthKit, await health.requestAuthorization() {
@@ -148,10 +205,10 @@ final class WatchWorkoutController {
 
     // MARK: Logging
 
-    func choose(exercise: Exercise) {
+    func choose(exercise: Exercise, slot: RoutineSlot? = nil) {
         exercisesById[exercise.id] = exercise
         var id: UUID?
-        mutate { id = try $0.addExercise(performedExerciseId: exercise.id) }
+        mutate { id = try $0.addExercise(performedExerciseId: exercise.id, slot: slot) }
         currentExerciseId = id
         persist()
     }
@@ -176,9 +233,13 @@ final class WatchWorkoutController {
     @discardableResult
     func logSet(_ entry: SetEntry) -> Bool {
         guard let id = currentExerciseId, let exercise = session?.exercise(id) else { return false }
-        let rest = exercisesById[exercise.performedExerciseId]?.defaultRestSeconds ?? RestDuration.default
+        let rest = slot(for: exercise)?.restSeconds
+            ?? exercisesById[exercise.performedExerciseId]?.defaultRestSeconds
+            ?? context.defaultRestSeconds
         let ok = mutate { try $0.logSet(exercise: id, entry: entry, restSeconds: rest, uptime: ProcessInfo.processInfo.systemUptime) }
         if ok {
+            // Chunks sealed while the set was running belong to it too.
+            mutate { $0.linkSensorChunks(chunkWindows) }
             WKInterfaceDevice.current().play(.success)
             persist()
         }
@@ -195,13 +256,13 @@ final class WatchWorkoutController {
         persist()
     }
 
-    /// Prefill from this workout only; history lives on the iPhone until sync (M4).
+    /// Prefill: this workout → last used (from the iPhone's history) → plan.
     func prefill() -> SetEntry {
         guard let id = currentExerciseId, let exercise = session?.exercise(id) else { return SetEntry() }
         var entry = SetPrefill.suggest(
             previousInSession: exercise.sets.last(where: \.isWorkingSet)?.entry,
-            lastUsed: nil,
-            slot: nil,
+            lastUsed: context.lastUsed[exercise.performedExerciseId],
+            slot: slot(for: exercise),
             exercise: exercisesById[exercise.performedExerciseId]
         )
         if entry.repCount == nil, entry.durationSeconds == nil, exercisesById[exercise.performedExerciseId]?.trackingMode == .repetition {
@@ -261,17 +322,12 @@ final class WatchWorkoutController {
             errorMessage = "Couldn't store motion data: \(error.localizedDescription)"
             return
         }
+        sync.send(chunk.metadata, file: queue.payloadURL(for: chunk.metadata.chunkId))
         chunkCount += 1
         gapCount += chunk.metadata.gapCount
-        guard let current = session, current.id == chunk.metadata.sessionId, let startUptime = current.startUptime else { return }
-        for set in current.allSets {
-            guard let startMs = set.startOffsetMs, let endMs = set.endOffsetMs else { continue }
-            let start = startUptime + Double(startMs) / 1000
-            let end = startUptime + Double(endMs) / 1000
-            if chunk.metadata.overlaps(start: start, end: end) {
-                mutate { try $0.attachSensorChunks([chunk.metadata.chunkId], to: set.id) }
-            }
-        }
+        guard session?.id == chunk.metadata.sessionId else { return }
+        chunkWindows.append(chunk.metadata.window)
+        mutate { $0.linkSensorChunks([chunk.metadata.window]) }
         persist()
     }
 
@@ -282,7 +338,8 @@ final class WatchWorkoutController {
         pendingWrite = Task {
             await previous?.value
             do {
-                try await queue.saveSnapshot(sessionId: snapshot.id, payload: data)
+                let revision = try await queue.saveSnapshot(sessionId: snapshot.id, payload: data)
+                self.sync.send(SessionSnapshotMessage(sessionId: snapshot.id, revision: revision, payload: data))
             } catch {
                 self.errorMessage = "Couldn't save on Watch: \(error.localizedDescription)"
             }
@@ -314,7 +371,8 @@ final class WatchWorkoutController {
             watchModel: model,
             watchOSVersion: device.systemVersion,
             wristSide: device.wristLocation == .left ? .left : .right,
-            dominantHand: nil // synced from iPhone preferences in M4
+            dominantHand: UserDefaults.standard.data(forKey: contextKey)
+                .flatMap { try? SyncEnvelope.decoder.decode(WatchContext.self, from: $0) }?.dominantHand
         )
     }
 }

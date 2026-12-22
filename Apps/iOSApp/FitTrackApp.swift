@@ -8,13 +8,22 @@ import DomainModels
 struct FitTrackApp: App {
     private let database: Result<AppDatabase, any Error>
     @State private var workoutCenter: WorkoutCenter?
+    @State private var sync: PhoneSyncService?
 
     init() {
         database = AppStartup.openDatabase()
         if case .success(let database) = database {
             DebugLaunch.seedDemoRoutine(database)
             DebugLaunch.seedDemoWorkout(database)
-            _workoutCenter = State(initialValue: WorkoutCenter(repository: WorkoutRepository(database: database)))
+            let workouts = WorkoutRepository(database: database)
+            _workoutCenter = State(initialValue: WorkoutCenter(repository: workouts))
+            let sync = PhoneSyncService(
+                inbox: SyncInbox(workouts: workouts, chunks: AppStartup.chunkStore(database)),
+                routines: RoutineRepository(database: database),
+                catalog: ExerciseCatalogRepository(database: database)
+            )
+            sync.activate()
+            _sync = State(initialValue: sync)
         }
     }
 
@@ -22,10 +31,11 @@ struct FitTrackApp: App {
         WindowGroup {
             switch database {
             case .success(let database):
-                if let workoutCenter {
+                if let workoutCenter, let sync {
                     RootView()
                         .repositories(database)
                         .environment(workoutCenter)
+                        .environment(sync)
                         .tint(DSColor.accent)
                 }
             case .failure(let error):
@@ -42,10 +52,13 @@ enum AppTab: String, Hashable {
 struct RootView: View {
     @State private var tab = DebugLaunch.initialTab ?? .today
     @Environment(WorkoutCenter.self) private var workoutCenter
+    @Environment(PhoneSyncService.self) private var sync
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var center = workoutCenter
         tabs
+            .onChange(of: scenePhase) { if scenePhase == .active { Task { await sync.pushContext() } } }
             .fullScreenCover(isPresented: $center.isPresented) {
                 if let id = center.activeSessionId {
                     ActiveWorkoutView(sessionId: id)
@@ -109,6 +122,15 @@ enum DebugLaunch {
         value(after: "-uiOpenSlot").flatMap(Int.init)
         #else
         nil
+        #endif
+    }
+
+    /// `-uiOpenCalibration`: Settings opens AI & calibration.
+    static var openCalibration: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-uiOpenCalibration")
+        #else
+        false
         #endif
     }
 
@@ -204,5 +226,9 @@ struct DatabaseErrorView: View {
     RootView()
         .repositories(PreviewData.database)
         .environment(WorkoutCenter(repository: WorkoutRepository(database: PreviewData.database)))
+        .environment(PhoneSyncService(
+            inbox: SyncInbox(workouts: WorkoutRepository(database: PreviewData.database), chunks: AppStartup.chunkStore(PreviewData.database)),
+            routines: RoutineRepository(database: PreviewData.database),
+            catalog: ExerciseCatalogRepository(database: PreviewData.database)))
         .tint(DSColor.accent)
 }

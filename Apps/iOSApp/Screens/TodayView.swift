@@ -9,13 +9,16 @@ struct TodayView: View {
     @Environment(\.routineRepository) private var routines
     @Environment(\.exerciseRepository) private var catalog
     @Environment(WorkoutCenter.self) private var workoutCenter
+    @Environment(PhoneSyncService.self) private var sync
+    @Environment(\.workoutRepository) private var workouts
+    @State private var watchSession: WorkoutSession?
 
     @State private var activeRoutine: Routine?
     @State private var names: [String: String] = [:]
     @State private var hasLoaded = false
 
-    // Replaced by a real count once sessions are stored.
-    private let validSessions = 0
+    @Environment(\.sensorChunkStore) private var chunkStore
+    @State private var validSessions = 0
 
     var body: some View {
         NavigationStack {
@@ -43,6 +46,21 @@ struct TodayView: View {
                             .foregroundStyle(DSColor.secondaryText)
                     }
 
+                    if let watchSession {
+                        VStack(alignment: .leading, spacing: DSSpacing.xs) {
+                            Label("Live on Apple Watch", systemImage: "applewatch")
+                                .font(DSFont.sectionTitle)
+                                .foregroundStyle(DSColor.accent)
+                            Text("\(watchSession.title) · \(watchSession.workingSetCount) sets so far")
+                                .font(DSFont.body)
+                            Text("Updates arrive as the Watch syncs. Edit it here after it ends.")
+                                .font(DSFont.caption)
+                                .foregroundStyle(DSColor.secondaryText)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .dsCard()
+                    }
+
                     nextRoutineCard
                         .dsCard()
 
@@ -66,6 +84,22 @@ struct TodayView: View {
             .background(DSColor.background)
             .navigationTitle("Today")
             .task { await observeActiveRoutine() }
+            .task(id: calibrationTarget) {
+                guard let workouts, let chunkStore else { return }
+                // Refreshes whenever History changes (new or edited workouts).
+                do {
+                    for try await _ in workouts.observeHistory(limit: 1) {
+                        let report = try await CalibrationStore(workouts: workouts, chunks: chunkStore).report(target: calibrationTarget.rawValue)
+                        validSessions = report.validSessionCount
+                    }
+                } catch {}
+            }
+            .task {
+                guard let workouts else { return }
+                do {
+                    for try await session in workouts.observeActiveSession(source: .watch) { watchSession = session }
+                } catch {}
+            }
             .alert("Couldn't start", isPresented: Binding(get: { workoutCenter.errorMessage != nil },
                                                           set: { if !$0 { workoutCenter.errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -151,6 +185,7 @@ struct TodayView: View {
         do {
             for try await routine in routines.observeActiveRoutine() {
                 activeRoutine = routine
+                await sync.pushContext()
                 if let ids = routine?.allExerciseIds, let found = try? await catalog?.exercises(ids: ids) {
                     names = found.mapValues(\.displayName)
                 }

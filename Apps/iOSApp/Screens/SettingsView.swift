@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(PreferenceKey.watchWrist) private var watchWrist = Hand.left
     @AppStorage(PreferenceKey.defaultRestSeconds) private var defaultRest = RestDuration.default
     @AppStorage(PreferenceKey.hapticsEnabled) private var hapticsEnabled = true
+    @State private var showCalibration = DebugLaunch.openCalibration
 
     var body: some View {
         NavigationStack {
@@ -29,7 +30,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    NavigationLink("AI & calibration") { AICalibrationView() }
+                    NavigationLink("AI & calibration") { CalibrationView() }
                     NavigationLink("Privacy & permissions") { PrivacyView() }
                     NavigationLink("Backup") { BackupView() }
                 }
@@ -40,6 +41,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .navigationDestination(isPresented: $showCalibration) { CalibrationView() }
         }
     }
 
@@ -53,34 +55,6 @@ struct SettingsView: View {
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
         return "\(version) (\(build))"
-    }
-}
-
-struct AICalibrationView: View {
-    @AppStorage(PreferenceKey.calibrationTarget) private var calibrationTarget = CalibrationTarget.default
-    @AppStorage(PreferenceKey.routineAwareRanking) private var routineAware = true
-    @AppStorage(PreferenceKey.learningState) private var learningState = LearningState.calibration
-
-    var body: some View {
-        Form {
-            Section {
-                LabeledContent("State", value: learningState.displayName)
-                LabeledContent("Valid sessions", value: "0 of \(calibrationTarget.rawValue)")
-                LabeledContent("Eligible exercises", value: "None yet")
-            } footer: {
-                Text("No accuracy is shown until enough of your own labeled sets exist to test against.")
-            }
-
-            Section {
-                Picker("Calibration target", selection: $calibrationTarget) {
-                    ForEach(CalibrationTarget.allCases) { Text("\($0.rawValue) sessions").tag($0) }
-                }
-                Toggle("Use routine to rank suggestions", isOn: $routineAware)
-            } footer: {
-                Text("An exercise is suggested only after it has at least 5 labeled sets across 3 sessions on 2 different days.")
-            }
-        }
-        .navigationTitle("AI & calibration")
     }
 }
 
@@ -126,12 +100,13 @@ private struct PermissionRow: View {
 
 struct BackupView: View {
     var body: some View {
-        EmptyStateView(
-            systemImage: "externaldrive",
-            title: "Backup",
-            message: "Export and import of your data arrive in a later milestone."
-        )
-        .background(DSColor.background)
+        Form {
+            Section {
+                NavigationLink("Export data") { CalibrationView() }
+            } footer: {
+                Text("Use \"Prepare research export\" to save a copy of the database and raw motion files to Files or iCloud Drive. Restore from a copy is not built yet.")
+            }
+        }
         .navigationTitle("Backup")
     }
 }

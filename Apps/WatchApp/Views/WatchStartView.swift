@@ -9,14 +9,26 @@ struct WatchStartView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: DSSpacing.s) {
-                    Button {
-                        starting = true
-                        Task {
-                            await controller.start()
-                            starting = false
+                    if let planned = controller.plannedContext {
+                        Button {
+                            start(routine: true)
+                        } label: {
+                            VStack(spacing: 0) {
+                                Text("Start \(planned.day.name)")
+                                Text(planned.routineName)
+                                    .font(DSFont.caption)
+                                    .opacity(0.8)
+                            }
                         }
+                        .buttonStyle(.dsPrimary)
+                        .disabled(starting)
+                    }
+
+                    Button {
+                        start(routine: false)
                     } label: {
-                        Label("Start workout", systemImage: "figure.strengthtraining.traditional")
+                        Label(controller.plannedContext == nil ? "Start workout" : "Free workout",
+                              systemImage: "figure.strengthtraining.traditional")
                     }
                     .buttonStyle(.dsPrimary)
                     .disabled(starting)
@@ -35,6 +47,14 @@ struct WatchStartView: View {
                 .padding(.horizontal, DSSpacing.s)
             }
             .navigationTitle("FitTrack")
+        }
+    }
+
+    private func start(routine: Bool) {
+        starting = true
+        Task {
+            await controller.start(routine: routine)
+            starting = false
         }
     }
 }

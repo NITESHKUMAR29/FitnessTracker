@@ -20,6 +20,30 @@ struct WatchExercisePicker: View {
                         }
                     }
                 }
+                let planned = controller.remainingSlots
+                if !planned.isEmpty {
+                    Section("Planned") {
+                        ForEach(planned) { slot in
+                            ForEach(slot.candidateExerciseIds, id: \.self) { exerciseId in
+                                if let exercise = controller.exercisesById[exerciseId] {
+                                    Button {
+                                        controller.choose(exercise: exercise, slot: slot)
+                                        dismiss()
+                                    } label: {
+                                        VStack(alignment: .leading) {
+                                            Text(exercise.displayName)
+                                            if exerciseId != slot.exerciseId {
+                                                Text("Instead of \(controller.name(slot.exerciseId))")
+                                                    .font(DSFont.caption)
+                                                    .foregroundStyle(DSColor.secondaryText)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 ForEach(groups, id: \.muscle) { group in
                     NavigationLink(group.muscle.displayName) {
                         List(group.exercises) { exercise in

@@ -509,8 +509,13 @@ public struct RoutineContext: Sendable, Hashable {
     public var candidateExerciseIds: [String]
 
     public init(routine: Routine, day: RoutineDay) {
-        routineId = routine.id
-        routineName = routine.name
+        self.init(routineId: routine.id, routineName: routine.name, day: day)
+    }
+
+    /// For devices that only receive the planned day, e.g. the Watch after sync.
+    public init(routineId: String, routineName: String, day: RoutineDay) {
+        self.routineId = routineId
+        self.routineName = routineName
         self.day = day
         var seen: Set<String> = []
         let planned = day.slots.map(\.exerciseId)

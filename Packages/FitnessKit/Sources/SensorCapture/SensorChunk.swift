@@ -85,6 +85,8 @@ public struct ChunkMetadata: Sendable, Equatable, Codable, Identifiable {
         self.sha256 = sha256
     }
 
+    public var window: SensorWindow { SensorWindow(id: chunkId, start: startTimestamp, end: endTimestamp) }
+
     /// Whether this chunk overlaps the monotonic time range of a set.
     public func overlaps(start: Double, end: Double) -> Bool {
         startTimestamp <= end && endTimestamp >= start
@@ -111,9 +113,10 @@ public enum ChunkCodecError: Error, Equatable {
 /// Layout before compression, little-endian:
 /// `"FTMC"` · UInt16 version · UInt16 scalars per sample · UInt32 sample count ·
 /// then per sample: Float64 timestamp + `scalarCount` × Float32.
-/// The whole buffer is then LZFSE-compressed.
+/// The whole buffer is then compressed as a raw DEFLATE stream (RFC 1951), which Python's
+/// standard `zlib.decompress(data, -15)` reads without extra packages.
 public enum ChunkCodec {
-    public static let encoding = "ftmc1+lzfse"
+    public static let encoding = "ftmc1+deflate"
     static let magic: [UInt8] = Array("FTMC".utf8)
     static let version: UInt16 = 1
     static let headerSize = 12
@@ -128,11 +131,11 @@ public enum ChunkCodec {
             raw.appendLE(sample.timestamp.bitPattern)
             for value in sample.scalars { raw.appendLE(value.bitPattern) }
         }
-        return try (raw as NSData).compressed(using: .lzfse) as Data
+        return try (raw as NSData).compressed(using: .zlib) as Data
     }
 
     public static func decode(_ payload: Data) throws -> [MotionSample] {
-        guard let raw = try? (payload as NSData).decompressed(using: .lzfse) as Data else {
+        guard let raw = try? (payload as NSData).decompressed(using: .zlib) as Data else {
             throw ChunkCodecError.decompressionFailed
         }
         var reader = LittleEndianReader(data: raw)

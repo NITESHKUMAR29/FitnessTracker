@@ -5,6 +5,7 @@ extension EnvironmentValues {
     /// Set once at launch by `FitTrackApp`. Nil only if the database failed to open.
     @Entry var exerciseRepository: ExerciseCatalogRepository?
     @Entry var routineRepository: RoutineRepository?
+    @Entry var sensorChunkStore: SensorChunkStore?
 }
 
 extension View {
@@ -13,6 +14,7 @@ extension View {
         environment(\.exerciseRepository, ExerciseCatalogRepository(database: database))
             .environment(\.routineRepository, RoutineRepository(database: database))
             .environment(\.workoutRepository, WorkoutRepository(database: database))
+            .environment(\.sensorChunkStore, AppStartup.chunkStore(database))
     }
 }
 
@@ -20,6 +22,12 @@ enum AppStartup {
     /// Opens the on-disk database (migrations + built-in catalogue sync).
     static func openDatabase() -> Result<AppDatabase, any Error> {
         Result { try AppDatabase.openOnDisk() }
+    }
+
+    static func chunkStore(_ database: AppDatabase) -> SensorChunkStore {
+        let directory = (try? SensorChunkStore.defaultDirectory())
+            ?? FileManager.default.temporaryDirectory.appending(path: "SensorChunks")
+        return SensorChunkStore(database: database, directory: directory)
     }
 }
 

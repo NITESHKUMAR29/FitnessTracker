@@ -74,10 +74,13 @@ struct WorkoutDetailView: View {
     @Environment(\.workoutRepository) private var workouts
     @Environment(\.exerciseRepository) private var catalog
     @Environment(\.routineRepository) private var routines
+    @Environment(\.sensorChunkStore) private var chunkStore
     @Environment(\.dismiss) private var dismiss
     @State private var model: WorkoutModel?
     @State private var setSheet: SetSheetRequest?
     @State private var confirmDelete = false
+    @State private var correcting: WorkoutExercise?
+    @State private var coverage: MotionCoverage?
 
     var body: some View {
         Group {
@@ -88,12 +91,27 @@ struct WorkoutDetailView: View {
                         LabeledContent("Duration", value: WorkoutFormat.duration(session.activeDuration(at: session.endedAt ?? .now)))
                         if let routine = session.routineName { LabeledContent("Routine", value: routine) }
                         LabeledContent("Logged on", value: session.sourceDevice.displayName)
-                        LabeledContent("Wrist motion", value: session.motionStatus.displayName)
+                        LabeledContent("Wrist motion", value: motionText(session))
+                    }
+                    if session.sourceDevice == .watch {
+                        Section {
+                            Toggle("Use for calibration", isOn: Binding(
+                                get: { !session.excludedFromCalibration },
+                                set: { use in model.mutate { $0.setExcludedFromCalibration(!use) } }
+                            ))
+                        } footer: {
+                            Text("Long-press a set to mark it Uncertain or Excluded. Tap ⟳ to correct the exercise. Only confirmed sets are used for learning.")
+                        }
                     }
                     ForEach(session.exercises.filter { !$0.sets.isEmpty }) { exercise in
-                        ExerciseSetsSection(model: model, exercise: exercise) { set in
-                            setSheet = SetSheetRequest(workoutExerciseId: exercise.id, setId: set.id, entry: set.entry)
-                        }
+                        ExerciseSetsSection(
+                            model: model, exercise: exercise,
+                            onTapSet: { set in
+                                setSheet = SetSheetRequest(workoutExerciseId: exercise.id, setId: set.id, entry: set.entry)
+                            },
+                            onChangeExercise: { correcting = exercise },
+                            onLabelStatus: { set, status in model.mutate { try $0.setLabelStatus(status, for: set.id) } }
+                        )
                     }
                     Section {
                         Button("Delete workout", role: .destructive) { confirmDelete = true }
@@ -114,6 +132,11 @@ struct WorkoutDetailView: View {
                         model.mutate { try $0.deleteSet(request.setId!) }
                     }
                 }
+                .sheet(item: $correcting) { exercise in
+                    ExercisePickerView(title: "Correct exercise", excluding: [exercise.performedExerciseId]) { picked in
+                        model.correctExercise(exercise.id, to: picked)
+                    }
+                }
                 .confirmationDialog("Delete this workout?", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Delete workout", role: .destructive) {
                         Task { if await model.discard() { dismiss() } }
@@ -131,9 +154,15 @@ struct WorkoutDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard model == nil, let workouts else { return }
-            let model = WorkoutModel(sessionId: sessionId, workouts: workouts, catalog: catalog, routines: routines)
+            let model = WorkoutModel(sessionId: sessionId, workouts: workouts, catalog: catalog, routines: routines, chunks: chunkStore)
             self.model = model
             await model.load()
+            coverage = try? await chunkStore?.coverage(sessionId: sessionId)
         }
+    }
+
+    private func motionText(_ session: WorkoutSession) -> String {
+        guard let coverage, coverage.chunkCount > 0 else { return session.motionStatus.displayName }
+        return "\(coverage.chunkCount) chunks · \(Int(coverage.meanRateHz.rounded())) Hz · \(coverage.gapCount) gaps"
     }
 }

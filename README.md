@@ -40,7 +40,7 @@ xcodegen generate && open FitnessTracker.xcodeproj
 - [x] M0 Project foundation
 - [x] M1 Offline exercise library
 - [x] M2 Routine builder
-- [ ] M3 Watch workout + manual logger
-- [ ] M4 Watch ↔ iPhone sync
-- [ ] M5 Calibration dashboard
+- [~] M3 Watch workout + manual logger (built and simulator-tested; physical Watch test pending)
+- [~] M4 Watch ↔ iPhone sync (built; idempotency and disconnect/reconnect covered by tests; device test pending)
+- [x] M5 Calibration dashboard (readiness rules, coverage, review, raw data controls, research export; `tools/read_ftmc.py`)
 - [ ] M6+ ML (after real data exists)

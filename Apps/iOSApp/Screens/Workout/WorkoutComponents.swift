@@ -43,6 +43,16 @@ struct SetRow: View {
                 .font(DSFont.body)
                 .foregroundStyle(DSColor.primaryText)
             Spacer()
+            if set.labelStatus != .confirmed {
+                Label(set.labelStatus.displayName, systemImage: set.labelStatus == .uncertain ? "questionmark.circle" : "nosign")
+                    .font(DSFont.caption)
+                    .foregroundStyle(DSColor.warning)
+            }
+            if !set.sensorChunkIds.isEmpty {
+                Image(systemName: "waveform.path")
+                    .foregroundStyle(DSColor.secondaryText)
+                    .accessibilityLabel("Has wrist motion")
+            }
             if let notes = set.entry.notes {
                 Image(systemName: "note.text")
                     .foregroundStyle(DSColor.secondaryText)

@@ -20,7 +20,7 @@ final class WorkoutCenter {
     /// Keeps `activeSessionId` in sync with the database. Run once from the root view.
     func observe() async {
         do {
-            for try await session in repository.observeActiveSession() {
+            for try await session in repository.observeActiveSession(source: .iphone) {
                 activeSessionId = session?.id
                 activeTitle = session?.title
                 if session == nil { isPresented = false }

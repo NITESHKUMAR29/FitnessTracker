@@ -12,6 +12,7 @@ extension ExerciseProvenance: DatabaseValueConvertible {}
 extension ValueProvenance: DatabaseValueConvertible {}
 extension SetSide: DatabaseValueConvertible {}
 extension SetCompletion: DatabaseValueConvertible {}
+extension LabelStatus: DatabaseValueConvertible {}
 
 /// UUIDs are stored as uppercase text so the database stays readable with sqlite3.
 struct WorkoutSessionRecord: Codable, FetchableRecord, PersistableRecord, Sendable {
@@ -33,6 +34,7 @@ struct WorkoutSessionRecord: Codable, FetchableRecord, PersistableRecord, Sendab
     var activeSet: ActiveSet?
     var restTimer: RestTimer?
     var notes: String?
+    var excludedFromCalibration: Bool
     var updatedAt: Date
 
     init(_ s: WorkoutSession) {
@@ -53,6 +55,7 @@ struct WorkoutSessionRecord: Codable, FetchableRecord, PersistableRecord, Sendab
         activeSet = s.activeSet
         restTimer = s.restTimer
         notes = s.notes
+        excludedFromCalibration = s.excludedFromCalibration
         updatedAt = s.updatedAt
     }
 
@@ -76,6 +79,7 @@ struct WorkoutSessionRecord: Codable, FetchableRecord, PersistableRecord, Sendab
         s.activeSet = activeSet
         s.restTimer = restTimer
         s.notes = notes
+        s.excludedFromCalibration = excludedFromCalibration
         s.exercises = exercises
         s.updatedAt = updatedAt
         return s
@@ -143,6 +147,7 @@ struct WorkoutSetRecord: Codable, FetchableRecord, PersistableRecord, Sendable {
     var isWarmup: Bool
     var notes: String?
     var sensorChunkIds: [UUID]
+    var labelStatus: LabelStatus
 
     init(_ s: WorkoutSet, exerciseId: UUID) {
         id = s.id.uuidString
@@ -165,6 +170,7 @@ struct WorkoutSetRecord: Codable, FetchableRecord, PersistableRecord, Sendable {
         isWarmup = s.entry.isWarmup
         notes = s.entry.notes
         sensorChunkIds = s.sensorChunkIds
+        labelStatus = s.labelStatus
     }
 
     var entry: SetEntry {
@@ -194,7 +200,8 @@ struct WorkoutSetRecord: Codable, FetchableRecord, PersistableRecord, Sendable {
             startOffsetMs: startOffsetMs,
             endOffsetMs: endOffsetMs,
             entry: entry,
-            sensorChunkIds: sensorChunkIds
+            sensorChunkIds: sensorChunkIds,
+            labelStatus: labelStatus
         )
     }
 }
@@ -237,13 +244,14 @@ public struct WorkoutRepository: Sendable {
     }
 
     /// The unfinished workout, if any (resume after the app was killed).
-    public func activeSession() async throws -> WorkoutSession? {
-        try await database.reader.read { db in try Self.active(db) }
+    /// `source` limits it to workouts recorded on one device.
+    public func activeSession(source: SourceDevice? = nil) async throws -> WorkoutSession? {
+        try await database.reader.read { db in try Self.active(db, source: source) }
     }
 
-    public func observeActiveSession() -> AsyncValueObservation<WorkoutSession?> {
+    public func observeActiveSession(source: SourceDevice? = nil) -> AsyncValueObservation<WorkoutSession?> {
         ValueObservation
-            .tracking { db in try Self.active(db) }
+            .tracking { db in try Self.active(db, source: source) }
             .removeDuplicates()
             .values(in: database.reader)
     }
@@ -279,10 +287,11 @@ public struct WorkoutRepository: Sendable {
 
     // MARK: Writes
 
-    /// Creates a new in-progress workout. Refuses when another one is still active (FR-002).
+    /// Creates a new in-progress workout. Refuses when another one from the same device
+    /// is still active (FR-002). A Watch workout that never synced its end cannot block the iPhone.
     public func start(_ session: WorkoutSession) async throws {
         try await database.writer.write { db in
-            if let active = try Self.active(db), active.id != session.id {
+            if let active = try Self.active(db, source: session.sourceDevice), active.id != session.id {
                 throw WorkoutStoreError.anotherWorkoutActive(active.id)
             }
             try Self.save(db, session)
@@ -347,11 +356,12 @@ public struct WorkoutRepository: Sendable {
         return true
     }
 
-    static func active(_ db: Database) throws -> WorkoutSession? {
+    static func active(_ db: Database, source: SourceDevice? = nil) throws -> WorkoutSession? {
         let ids = try String.fetchAll(db, sql: """
             SELECT id FROM workout_session WHERE state IN ('recording', 'paused', 'ending')
+              AND (? IS NULL OR sourceDevice = ?)
             ORDER BY startedAt DESC LIMIT 1
-            """)
+            """, arguments: [source?.rawValue, source?.rawValue])
         return try fetch(db, ids: ids).first
     }
 

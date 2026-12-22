@@ -224,6 +224,55 @@ public struct AppDatabase: Sendable {
             }
         }
 
+        migrator.registerMigration("v4_sensor_chunks") { db in
+            // Raw motion chunks received from the Watch. Payloads live in files; this is the index.
+            // No foreign key to workout_session: a chunk may arrive before its workout snapshot.
+            try db.create(table: "sensor_chunk") { t in
+                t.primaryKey("chunkId", .text)
+                t.column("sessionId", .text).notNull().indexed()
+                t.column("chunkIndex", .integer).notNull()
+                t.column("startTimestamp", .double).notNull()
+                t.column("endTimestamp", .double).notNull()
+                t.column("sampleCount", .integer).notNull()
+                t.column("actualRateHz", .double).notNull()
+                t.column("gapCount", .integer).notNull()
+                t.column("byteCount", .integer).notNull()
+                t.column("sha256", .text).notNull()
+                t.column("relativePath", .text).notNull()
+                t.column("metadata", .jsonText).notNull()
+                t.column("receivedAt", .datetime).notNull()
+            }
+        }
+
+        migrator.registerMigration("v5_calibration_review") { db in
+            try db.alter(table: "workout_set") { t in
+                t.add(column: "labelStatus", .text).notNull().defaults(to: "confirmed")
+            }
+            try db.alter(table: "workout_session") { t in
+                t.add(column: "excludedFromCalibration", .boolean).notNull().defaults(to: false)
+            }
+            // One row per labeled set, with its sensor window on the Watch's monotonic clock
+            // (same time base as sensor_chunk.startTimestamp). For model research (M6).
+            try db.execute(sql: """
+                CREATE VIEW training_label AS
+                SELECT s.id AS setId,
+                       e.performedExerciseId AS exerciseId,
+                       e.plannedExerciseId,
+                       w.id AS sessionId,
+                       w.startedAt AS sessionStartedAt,
+                       w.startUptime + s.startOffsetMs / 1000.0 AS windowStart,
+                       w.startUptime + s.endOffsetMs / 1000.0 AS windowEnd,
+                       s.repCount, s.repCountMeaning, s.durationSeconds, s.side,
+                       s.loadValue, s.loadUnit, s.loadSemantics,
+                       s.isWarmup, s.completion, s.labelStatus, s.sensorChunkIds,
+                       w.excludedFromCalibration
+                FROM workout_set s
+                JOIN workout_exercise e ON e.id = s.workoutExerciseId
+                JOIN workout_session w ON w.id = e.sessionId
+                WHERE w.state = 'ended' AND w.sourceDevice = 'watch'
+                """)
+        }
+
         return migrator
     }
 }

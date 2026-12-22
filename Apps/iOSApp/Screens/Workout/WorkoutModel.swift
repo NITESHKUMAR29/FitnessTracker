@@ -10,6 +10,7 @@ final class WorkoutModel {
     private let workouts: WorkoutRepository
     private let catalog: ExerciseCatalogRepository?
     private let routines: RoutineRepository?
+    private let chunks: SensorChunkStore?
 
     private(set) var session: WorkoutSession?
     /// Planned day, when the workout came from a routine that still has it.
@@ -19,8 +20,10 @@ final class WorkoutModel {
     var errorMessage: String?
     private var pendingSave: Task<Void, Never>?
 
-    init(sessionId: UUID, workouts: WorkoutRepository, catalog: ExerciseCatalogRepository?, routines: RoutineRepository?) {
+    init(sessionId: UUID, workouts: WorkoutRepository, catalog: ExerciseCatalogRepository?, routines: RoutineRepository?,
+         chunks: SensorChunkStore? = nil) {
         self.sessionId = sessionId
+        self.chunks = chunks
         self.workouts = workouts
         self.catalog = catalog
         self.routines = routines
@@ -90,6 +93,12 @@ final class WorkoutModel {
         return id
     }
 
+    /// Corrects the exercise label of a performed exercise (review, M5).
+    func correctExercise(_ id: UUID, to exercise: Exercise) {
+        exercises[exercise.id] = exercise
+        mutate { try $0.changePerformedExercise(id, to: exercise.id) }
+    }
+
     func addPlanned(_ slot: RoutineSlot, exerciseId: String) async -> UUID? {
         await loadExercises([exerciseId])
         var id: UUID?
@@ -132,6 +141,8 @@ final class WorkoutModel {
         await pendingSave?.value
         do {
             try await workouts.delete(id: sessionId)
+            // PRD §16.3: deleting a workout also deletes its raw motion data.
+            try await chunks?.deleteChunks(sessionId: sessionId)
             return true
         } catch {
             errorMessage = error.localizedDescription

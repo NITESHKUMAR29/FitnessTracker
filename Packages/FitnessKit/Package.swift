@@ -24,11 +24,11 @@ let package = Package(
         .target(name: "SensorCapture", dependencies: ["DomainModels"]),
         .target(
             name: "Storage",
-            dependencies: ["DomainModels", "Catalog", .product(name: "GRDB", package: "GRDB.swift")]
+            dependencies: ["DomainModels", "Catalog", "SensorCapture", .product(name: "GRDB", package: "GRDB.swift")]
         ),
         .testTarget(name: "DomainModelsTests", dependencies: ["DomainModels"]),
         .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"]),
-        .testTarget(name: "StorageTests", dependencies: ["Storage", "DomainModels", "Catalog"]),
+        .testTarget(name: "StorageTests", dependencies: ["Storage", "DomainModels", "Catalog", "SensorCapture"]),
         .testTarget(name: "SensorCaptureTests", dependencies: ["SensorCapture", "DomainModels"]),
     ]
 )

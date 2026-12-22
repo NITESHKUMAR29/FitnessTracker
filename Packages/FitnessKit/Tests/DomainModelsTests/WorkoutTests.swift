@@ -163,6 +163,20 @@ struct WorkoutSessionTests {
         #expect(session.allSets[0].sensorChunkIds == [c1, c2])
     }
 
+    @Test func chunksLinkWhetherSealedBeforeOrAfterTheSetIsLogged() throws {
+        var session = WorkoutSession.start(on: .watch, now: t0, uptime: 100)
+        let ex = try session.addExercise(performedExerciseId: "barbell_squat")
+        try session.beginSet(exercise: ex, now: at(10), uptime: 110)
+        let early = SensorWindow(id: UUID(), start: 105, end: 114.98)   // sealed mid-set
+        let set = try session.logSet(exercise: ex, entry: SetEntry(repCount: 5), now: at(40), uptime: 140)
+        session.linkSensorChunks([early])
+        let late = SensorWindow(id: UUID(), start: 115, end: 124.98)   // sealed after logging
+        let unrelated = SensorWindow(id: UUID(), start: 145, end: 154.98)
+        session.linkSensorChunks([early, late, unrelated])
+        session.linkSensorChunks([early, late])                          // repeat: no duplicates
+        #expect(session.allSets.first { $0.id == set }?.sensorChunkIds == [early.id, late.id])
+    }
+
     @Test func codableRoundTrip() throws {
         let (routine, day) = pushDay()
         var session = WorkoutSession.start(on: .watch, context: RoutineContext(routine: routine, day: day), now: t0, uptime: 10)

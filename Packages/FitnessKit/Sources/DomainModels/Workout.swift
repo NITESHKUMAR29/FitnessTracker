@@ -188,6 +188,8 @@ public struct WorkoutSet: Codable, Sendable, Hashable, Identifiable {
     public var endOffsetMs: Int?
     public var entry: SetEntry
     public var sensorChunkIds: [UUID]
+    /// Review of this set as a training label (PRD §3.2 step 4). Manual sets start confirmed.
+    public var labelStatus: LabelStatus
 
     public init(
         id: UUID = UUID(),
@@ -197,7 +199,8 @@ public struct WorkoutSet: Codable, Sendable, Hashable, Identifiable {
         startOffsetMs: Int?,
         endOffsetMs: Int?,
         entry: SetEntry,
-        sensorChunkIds: [UUID] = []
+        sensorChunkIds: [UUID] = [],
+        labelStatus: LabelStatus = .confirmed
     ) {
         self.id = id
         self.setIndex = setIndex
@@ -207,9 +210,29 @@ public struct WorkoutSet: Codable, Sendable, Hashable, Identifiable {
         self.endOffsetMs = endOffsetMs
         self.entry = entry
         self.sensorChunkIds = sensorChunkIds
+        self.labelStatus = labelStatus
+    }
+
+    // Fields added after M3 are optional in stored JSON (Watch snapshots, older rows).
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        setIndex = try c.decode(Int.self, forKey: .setIndex)
+        startedAt = try c.decodeIfPresent(Date.self, forKey: .startedAt)
+        endedAt = try c.decode(Date.self, forKey: .endedAt)
+        startOffsetMs = try c.decodeIfPresent(Int.self, forKey: .startOffsetMs)
+        endOffsetMs = try c.decodeIfPresent(Int.self, forKey: .endOffsetMs)
+        entry = try c.decode(SetEntry.self, forKey: .entry)
+        sensorChunkIds = try c.decodeIfPresent([UUID].self, forKey: .sensorChunkIds) ?? []
+        labelStatus = try c.decodeIfPresent(LabelStatus.self, forKey: .labelStatus) ?? .confirmed
     }
 
     public var isWorkingSet: Bool { !entry.isWarmup && entry.completion != .skipped }
+
+    /// Usable as a supervised example: a confirmed working set with a timed sensor window.
+    public var isTrainingLabel: Bool {
+        isWorkingSet && labelStatus == .confirmed && startOffsetMs != nil && endOffsetMs != nil && !sensorChunkIds.isEmpty
+    }
 }
 
 public struct WorkoutExercise: Codable, Sendable, Hashable, Identifiable {
@@ -246,6 +269,30 @@ public struct WorkoutExercise: Codable, Sendable, Hashable, Identifiable {
         self.supersetGroupId = supersetGroupId
         self.notes = notes
         self.sets = sets
+    }
+}
+
+/// Whether a set's label may be used for training.
+public enum LabelStatus: String, ExerciseVocabulary {
+    case confirmed
+    /// The user isn't sure the label or the timing is right: kept, not trained on.
+    case uncertain
+    /// Wrong or unusable segment: never trained on.
+    case excluded
+
+    public var displayName: String { Self.label(from: rawValue) }
+}
+
+/// A sensor chunk's id and monotonic time range.
+public struct SensorWindow: Sendable, Hashable, Codable {
+    public var id: UUID
+    public var start: Double
+    public var end: Double
+
+    public init(id: UUID, start: Double, end: Double) {
+        self.id = id
+        self.start = start
+        self.end = end
     }
 }
 
@@ -358,6 +405,8 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
     public var activeSet: ActiveSet?
     public var restTimer: RestTimer?
     public var notes: String?
+    /// The user removed this workout from calibration (it stays in History).
+    public var excludedFromCalibration: Bool
     public var updatedAt: Date
 
     public init(
@@ -384,7 +433,32 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
         self.motionStatus = motionStatus
         pauses = []
         exercises = []
+        excludedFromCalibration = false
         updatedAt = startedAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        id = try c.decode(UUID.self, forKey: .id)
+        sourceDevice = try c.decode(SourceDevice.self, forKey: .sourceDevice)
+        startedAt = try c.decode(Date.self, forKey: .startedAt)
+        endedAt = try c.decodeIfPresent(Date.self, forKey: .endedAt)
+        startUptime = try c.decodeIfPresent(Double.self, forKey: .startUptime)
+        state = try c.decode(WorkoutLifecycleState.self, forKey: .state)
+        routineId = try c.decodeIfPresent(String.self, forKey: .routineId)
+        routineName = try c.decodeIfPresent(String.self, forKey: .routineName)
+        dayId = try c.decodeIfPresent(String.self, forKey: .dayId)
+        dayName = try c.decodeIfPresent(String.self, forKey: .dayName)
+        learningState = try c.decode(LearningState.self, forKey: .learningState)
+        motionStatus = try c.decode(MotionCaptureStatus.self, forKey: .motionStatus)
+        pauses = try c.decodeIfPresent([WorkoutPause].self, forKey: .pauses) ?? []
+        exercises = try c.decodeIfPresent([WorkoutExercise].self, forKey: .exercises) ?? []
+        activeSet = try c.decodeIfPresent(ActiveSet.self, forKey: .activeSet)
+        restTimer = try c.decodeIfPresent(RestTimer.self, forKey: .restTimer)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes)
+        excludedFromCalibration = try c.decodeIfPresent(Bool.self, forKey: .excludedFromCalibration) ?? false
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
     }
 
     /// Starts a recording session.
@@ -438,14 +512,14 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
         try transition(to: .paused)
         pauses.append(WorkoutPause(startedAt: now))
         restTimer?.pause(at: now)
-        updatedAt = now
+        touch(now)
     }
 
     public mutating func resume(now: Date = .now) throws {
         try transition(to: .recording)
         if let last = pauses.indices.last, pauses[last].endedAt == nil { pauses[last].endedAt = now }
         restTimer?.resume(at: now)
-        updatedAt = now
+        touch(now)
     }
 
     /// Ends the workout. A started-but-unlogged set is discarded; logged data is kept.
@@ -456,7 +530,13 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
         restTimer = nil
         endedAt = now
         try transition(to: .ended)
-        updatedAt = now
+        touch(now)
+    }
+
+    /// `updatedAt` only moves forward, even if this device's clock is behind the one that
+    /// last wrote the session (sync conflict resolution is last-writer-wins by `updatedAt`).
+    private mutating func touch(_ now: Date) {
+        updatedAt = max(now, updatedAt.addingTimeInterval(0.001))
     }
 
     private mutating func transition(to next: WorkoutLifecycleState) throws {
@@ -492,7 +572,7 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
             supersetGroupId: slot?.supersetGroupId
         )
         exercises.append(exercise)
-        updatedAt = now
+        touch(now)
         return exercise.id
     }
 
@@ -502,7 +582,7 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
         exercises.removeAll { $0.id == id }
         for index in exercises.indices { exercises[index].orderIndex = index }
         if activeSet?.workoutExerciseId == id { activeSet = nil }
-        updatedAt = now
+        touch(now)
     }
 
     // MARK: Sets
@@ -514,13 +594,13 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
         guard activeSet == nil else { throw WorkoutError.setInProgress }
         activeSet = ActiveSet(workoutExerciseId: id, startedAt: now, startOffsetMs: offsetMs(uptime: uptime))
         restTimer = nil
-        updatedAt = now
+        touch(now)
     }
 
     public mutating func cancelActiveSet(now: Date = .now) {
         guard activeSet != nil else { return }
         activeSet = nil
-        updatedAt = now
+        touch(now)
     }
 
     /// Logs a set. Uses the started set's time window when it belongs to this exercise,
@@ -551,7 +631,7 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
         if state == .recording, let restSeconds, restSeconds > 0 {
             restTimer = RestTimer(durationSeconds: restSeconds, startedAt: now, afterSetId: set.id)
         }
-        updatedAt = now
+        touch(now)
         return set.id
     }
 
@@ -561,7 +641,7 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
         guard issues.isEmpty else { throw WorkoutError.invalidEntry(issues) }
         let (e, s) = try locate(setId)
         exercises[e].sets[s].entry = entry.confirmed()
-        updatedAt = now
+        touch(now)
     }
 
     public mutating func deleteSet(_ setId: UUID, now: Date = .now) throws {
@@ -570,7 +650,7 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
         exercises[e].sets.remove(at: s)
         for index in exercises[e].sets.indices { exercises[e].sets[index].setIndex = index }
         if restTimer?.afterSetId == setId { restTimer = nil }
-        updatedAt = now
+        touch(now)
     }
 
     /// Links sensor chunks to a set (Watch, after the chunks are written).
@@ -579,7 +659,28 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
         var ids = exercises[e].sets[s].sensorChunkIds
         for id in chunkIds where !ids.contains(id) { ids.append(id) }
         exercises[e].sets[s].sensorChunkIds = ids
-        updatedAt = now
+        touch(now)
+    }
+
+    /// Links each sensor chunk to every timed set whose window it overlaps. Chunks are given as
+    /// monotonic (device uptime) ranges. Idempotent: call on chunk arrival and after logging a set,
+    /// because a chunk can be sealed before or after the set it belongs to is logged.
+    public mutating func linkSensorChunks(_ chunks: [SensorWindow], now: Date = .now) {
+        guard let startUptime, !chunks.isEmpty else { return }
+        var changed = false
+        for e in exercises.indices {
+            for s in exercises[e].sets.indices {
+                let set = exercises[e].sets[s]
+                guard let startMs = set.startOffsetMs, let endMs = set.endOffsetMs else { continue }
+                let start = startUptime + Double(startMs) / 1000
+                let end = startUptime + Double(endMs) / 1000
+                for chunk in chunks where chunk.start <= end && chunk.end >= start && !set.sensorChunkIds.contains(chunk.id) {
+                    exercises[e].sets[s].sensorChunkIds.append(chunk.id)
+                    changed = true
+                }
+            }
+        }
+        if changed { touch(now) }
     }
 
     private func locate(_ setId: UUID) throws -> (Int, Int) {
@@ -589,18 +690,41 @@ public struct WorkoutSession: Codable, Sendable, Hashable, Identifiable {
         throw WorkoutError.unknownSet(setId)
     }
 
+    // MARK: Review (PRD §3.2 step 4, M5)
+
+    public mutating func setLabelStatus(_ status: LabelStatus, for setId: UUID, now: Date = .now) throws {
+        let (e, s) = try locate(setId)
+        exercises[e].sets[s].labelStatus = status
+        touch(now)
+    }
+
+    /// Corrects which exercise was actually performed. The plan is kept as it was.
+    public mutating func changePerformedExercise(_ id: UUID, to exerciseId: String, now: Date = .now) throws {
+        guard let index = exercises.firstIndex(where: { $0.id == id }) else { throw WorkoutError.unknownExercise(id) }
+        exercises[index].performedExerciseId = exerciseId
+        if let planned = exercises[index].plannedExerciseId {
+            exercises[index].provenance = planned == exerciseId ? .planned : .substituted
+        }
+        touch(now)
+    }
+
+    public mutating func setExcludedFromCalibration(_ excluded: Bool, now: Date = .now) {
+        excludedFromCalibration = excluded
+        touch(now)
+    }
+
     // MARK: Rest
 
     public mutating func skipRest(now: Date = .now) {
         restTimer = nil
-        updatedAt = now
+        touch(now)
     }
 
     public mutating func updateRest(now: Date = .now, _ change: (inout RestTimer) -> Void) {
         guard var timer = restTimer else { return }
         change(&timer)
         restTimer = timer
-        updatedAt = now
+        touch(now)
     }
 }
 

@@ -16,9 +16,11 @@ struct ActiveWorkoutView: View {
     let sessionId: UUID
 
     @Environment(WorkoutCenter.self) private var center
+    @Environment(PhoneSyncService.self) private var sync
     @Environment(\.workoutRepository) private var workouts
     @Environment(\.exerciseRepository) private var catalog
     @Environment(\.routineRepository) private var routines
+    @Environment(\.sensorChunkStore) private var chunkStore
     @AppStorage(PreferenceKey.defaultRestSeconds) private var defaultRest = RestDuration.default
 
     @State private var model: WorkoutModel?
@@ -44,7 +46,7 @@ struct ActiveWorkoutView: View {
         }
         .task {
             guard model == nil, let workouts else { return }
-            let model = WorkoutModel(sessionId: sessionId, workouts: workouts, catalog: catalog, routines: routines)
+            let model = WorkoutModel(sessionId: sessionId, workouts: workouts, catalog: catalog, routines: routines, chunks: chunkStore)
             self.model = model
             await model.load()
             if let index = DebugLaunch.openSetSheetExerciseIndex, let exercise = model.session?.exercises[safe: index] {
@@ -136,7 +138,14 @@ struct ActiveWorkoutView: View {
             isPresented: $confirmFinish, titleVisibility: .visible
         ) {
             if session.workingSetCount > 0 {
-                Button("Finish workout") { Task { if await model.finish() { center.isPresented = false } } }
+                Button("Finish workout") {
+                    Task {
+                        if await model.finish() {
+                            center.isPresented = false
+                            await sync.pushContext()
+                        }
+                    }
+                }
             }
             Button("Discard workout", role: .destructive) {
                 Task { if await model.discard() { center.isPresented = false } }
@@ -231,12 +240,38 @@ struct ExerciseSetsSection: View {
     let onTapSet: (WorkoutSet) -> Void
     var onLog: (() -> Void)?
     var onRemove: (() -> Void)?
+    /// History review: change the exercise label and each set's label status.
+    var onChangeExercise: (() -> Void)?
+    var onLabelStatus: ((WorkoutSet, LabelStatus) -> Void)?
 
     var body: some View {
         Section {
             ForEach(exercise.sets) { set in
                 Button { onTapSet(set) } label: { SetRow(set: set) }
                     .tint(DSColor.primaryText)
+                    .contextMenu {
+                        if let onLabelStatus {
+                            ForEach(LabelStatus.allCases) { status in
+                                Button {
+                                    onLabelStatus(set, status)
+                                } label: {
+                                    if set.labelStatus == status {
+                                        Label(status.displayName, systemImage: "checkmark")
+                                    } else {
+                                        Text(status.displayName)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .swipeActions(edge: .leading) {
+                        if let onLabelStatus {
+                            Button(set.labelStatus == .uncertain ? "Confirm" : "Unsure") {
+                                onLabelStatus(set, set.labelStatus == .uncertain ? .confirmed : .uncertain)
+                            }
+                            .tint(DSColor.warning)
+                        }
+                    }
             }
             if let onLog {
                 Button("Log set", systemImage: "plus.circle.fill", action: onLog)
@@ -257,6 +292,11 @@ struct ExerciseSetsSection: View {
                     }
                 }
                 Spacer()
+                if let onChangeExercise {
+                    Button("Change exercise", systemImage: "arrow.triangle.2.circlepath", action: onChangeExercise)
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(DSColor.accent)
+                }
                 if let onRemove, exercise.sets.isEmpty {
                     Button("Remove", systemImage: "xmark.circle", action: onRemove)
                         .labelStyle(.iconOnly)
